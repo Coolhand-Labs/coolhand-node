@@ -3,7 +3,7 @@
  * Unlike the other live suites this one needs no API key — reads are open — so it deliberately
  * constructs the service without one. The keyed path is covered by the unit tests.
  *
- * Run it with `COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 npx jest --config jest.live.config.cjs --runInBand --testPathPatterns test/live/help-center-docs`.
+ * Run it with `COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 pnpm exec jest --config jest.live.config.cjs --runInBand --testPathPatterns test/live/help-center-docs`.
  * Anonymous callers are limited to 30 requests per minute per IP and this suite makes about 13, so
  * re-running it back to back can hit a 429 that has nothing to do with the wrapper.
  */
@@ -13,7 +13,7 @@ import { HelpArticle, HelpArticleSummary, HelpCategory } from '../../src/types';
 
 const baseUrl = process.env.COOLHAND_LIVE_BASE_URL;
 if (!baseUrl) {
-  throw new Error('Live tests need COOLHAND_LIVE_BASE_URL in the environment. Set it and re-run `npm run test:live`.');
+  throw new Error('Live tests need COOLHAND_LIVE_BASE_URL in the environment. Set it and re-run `pnpm run test:live`.');
 }
 
 // The env fallback would otherwise make a "no key" client send COOLHAND_API_KEY.

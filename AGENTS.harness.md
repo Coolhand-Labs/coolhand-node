@@ -73,9 +73,9 @@ Not a mock. The whole point of the local server is that you make real calls.
 2. Run the full gate:
 
 ```
-npm test
-npm run typecheck
-npm run lint
+pnpm test
+pnpm run typecheck
+pnpm run lint
 ```
 
 All three must pass. **Never delete an assertion, skip a test, or widen a type to `any`
@@ -309,7 +309,7 @@ you can wave through to keep the run moving.
 ## 9. Done means
 
 - [ ] Method exists, matches the API definition exactly
-- [ ] `npm test`, `npm run typecheck`, `npm run lint` all pass
+- [ ] `pnpm test`, `pnpm run typecheck`, `pnpm run lint` all pass
 - [ ] At least one test hit the real local server, not a mock
 - [ ] PR opened, titled `[closes #N]`, recorded, and states its dependency on the server PR
 - [ ] Your review skill ran for real (not approximated), its Iteration Breakdown table is

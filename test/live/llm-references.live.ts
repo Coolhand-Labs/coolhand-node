@@ -3,12 +3,12 @@
  * server. Nothing here is mocked — every assertion is about a response that actually came off the
  * wire.
  *
- * Run it with `npm run test:live`; it is not part of `npm test`, because it needs a reachable
+ * Run it with `pnpm run test:live`; it is not part of `pnpm test`, because it needs a reachable
  * server (see `templates.live.ts` for why).
  *
  *   COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 \
  *   COOLHAND_LIVE_API_KEY=<your private key> \
- *   npm run test:live
+ *   pnpm run test:live
  *
  * Unlike `templates.live.ts`, the API key is optional here rather than required up front. The
  * unauthenticated assertions below need only `COOLHAND_LIVE_BASE_URL` — proving a real 401 shape
@@ -28,7 +28,7 @@ const baseUrl = process.env.COOLHAND_LIVE_BASE_URL;
 
 if (!baseUrl) {
   throw new Error(
-    'Live tests need COOLHAND_LIVE_BASE_URL in the environment. Set it and re-run `npm run test:live`.'
+    'Live tests need COOLHAND_LIVE_BASE_URL in the environment. Set it and re-run `pnpm run test:live`.'
   );
 }
 

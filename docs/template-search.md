@@ -239,13 +239,13 @@ property.
 ## Verifying against a live server
 
 The unit suite mocks the transport. `test/live/templates.live.ts` does not — it runs both methods
-against a real Coolhand server and asserts the real responses. It is excluded from `npm test`
+against a real Coolhand server and asserts the real responses. It is excluded from `pnpm test`
 because it needs a reachable server and a real private key, and is run explicitly instead:
 
 ```bash
 COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 \
 COOLHAND_LIVE_API_KEY=<your private key> \
-npm run test:live
+pnpm run test:live
 ```
 
 Every request it makes is read-only, so it is safe against a shared development database. Give it a

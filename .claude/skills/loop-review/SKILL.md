@@ -42,7 +42,7 @@ completes.
    (mirrors what CI runs as separate lint/typecheck/test jobs):
 
    ```bash
-   npm run lint && npm run typecheck && npm test
+   pnpm run lint && pnpm run typecheck && pnpm test
    ```
 
    Treat any failing line (lint error, type error, or test failure) as a
@@ -216,7 +216,7 @@ reuse/simplification/efficiency, every round should also flag:
 Once the loop converges (or stops early per the rules above), run:
 
 ```bash
-npm run lint && npm run typecheck && npm test
+pnpm run lint && pnpm run typecheck && pnpm test
 ```
 
 and include the result in the final summary.

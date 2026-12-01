@@ -3,15 +3,15 @@
 ## Setup
 
 ```bash
-npm ci
+corepack enable && pnpm install --frozen-lockfile
 ```
 
-This is the only setup command needed. In CI contexts, always use `npm ci` — it installs from the lock file and will error if the lock file is out of date. Do not use `npm install`, which may silently update the lock file.
+This is the only setup command needed. `corepack enable` is once per machine; the pnpm version is pinned by `packageManager` in `package.json` (pnpm 11 needs Node 22.13 or newer). In CI contexts, always use `pnpm install --frozen-lockfile` — it installs from `pnpm-lock.yaml` and will error if the lock file is out of date. Use plain `pnpm install` (or `pnpm add`) only when you intend to change dependencies, and commit the updated lock file. Settings such as `overrides` live in `pnpm-workspace.yaml`, not `package.json`. `engines.node` in `package.json` is the runtime floor for consumers of the package; pnpm is a development tool only.
 
 ## Verify before committing
 
 ```bash
-npm run lint && npm run typecheck && npm test
+pnpm run lint && pnpm run typecheck && pnpm test
 ```
 
 This mirrors what CI runs (`.github/workflows/ci.yml` runs lint, typecheck, and tests as separate jobs). A green run of all three means a green CI run. Do not substitute individual checks — run all three as the single gate.
@@ -29,24 +29,24 @@ Per-PR changelog edits create merge conflicts across concurrent branches for no 
 ## Running individual tools
 
 ```bash
-npm run lint              # ESLint on src/ and test/
-npm run typecheck         # TypeScript type check (tsc --noEmit)
-npm test                  # Full Jest test suite
-npm test -- path/to/test  # Run a single test file
-npm run build             # Build dist/ (sync-version + tsup + fix-cjs-imports)
-npm run test:cjs          # Smoke test CommonJS build
-npm run test:esm          # Smoke test ESM build
+pnpm run lint              # ESLint on src/ and test/
+pnpm run typecheck         # TypeScript type check (tsc --noEmit)
+pnpm test                  # Full Jest test suite
+pnpm test path/to/test     # Run a single test file
+pnpm run build             # Build dist/ (sync-version + tsup + fix-cjs-imports)
+pnpm run test:cjs          # Smoke test CommonJS build
+pnpm run test:esm          # Smoke test ESM build
 ```
 
-## Other npm scripts
+## Other package scripts
 
 | Script | What it does |
 |--------|-------------|
-| `npm run lint:fix` | ESLint with auto-fix |
-| `npm run test:coverage` | Jest with coverage report |
-| `npm run test:watch` | Jest in watch mode |
-| `npm run build` | Build dist/ (sync-version + tsup + CJS import fix + copy patterns) |
-| `npm run clean` | Remove dist/ and coverage/ |
+| `pnpm run lint:fix` | ESLint with auto-fix |
+| `pnpm run test:coverage` | Jest with coverage report |
+| `pnpm run test:watch` | Jest in watch mode |
+| `pnpm run build` | Build dist/ (sync-version + tsup + CJS import fix + copy patterns) |
+| `pnpm run clean` | Remove dist/ and coverage/ |
 
 ## Code conventions
 

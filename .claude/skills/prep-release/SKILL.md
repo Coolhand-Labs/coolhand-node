@@ -388,19 +388,19 @@ same pre-1.0 vs. 1.0+ major/minor check Phase 3 step 4 already applies.
 If the confirmed `X.Y.Z` differs from the branch's provisional name,
 rename the branch (`git branch -m release/v<old> release/v<new>`) before
 continuing. Then write the resulting `X.Y.Z` to `package.json`, turn the
-`[Unreleased]` heading into `## [X.Y.Z] - <today's date>`, run `npm run
+`[Unreleased]` heading into `## [X.Y.Z] - <today's date>`, run `pnpm run
 sync-version` so `src/version.ts` matches (this also runs automatically
-as part of `npm run build` in Phase 4, but run it explicitly here so the
-commit is self-consistent), and run `npm install --package-lock-only` so
-`package-lock.json`'s top-level `version` field matches too.
+as part of `pnpm run build` in Phase 4, but run it explicitly here so the
+commit is self-consistent). `pnpm-lock.yaml` records no package version, so
+there is no lockfile bump.
 
 ## Phase 4: Validate the release branch
 
-1. Run `npm run lint && npm run typecheck && npm test` on `release/vX.Y.Z`
+1. Run `pnpm run lint && pnpm run typecheck && pnpm test` on `release/vX.Y.Z`
    — this mirrors CI's `lint` and `test` jobs and is the same gate
-   `AGENTS.md` requires before any commit. Then run `npm run build` and
+   `AGENTS.md` requires before any commit. Then run `pnpm run build` and
    confirm it succeeds (this also re-runs `sync-version` and regenerates
-   `dist/`, matching CI's `build` job), then `npm run test:cjs && npm run
+   `dist/`, matching CI's `build` job), then `pnpm run test:cjs && pnpm run
    test:esm` to smoke-test both published module formats — this is part
    of `prepublishOnly` and is what actually validates the artifact that
    would ship, not just the source. All of lint, typecheck, tests, build,
@@ -412,12 +412,12 @@ commit is self-consistent), and run `npm install --package-lock-only` so
    or fixing it would itself be a behavior/architecture decision — stop
    here and report the failures instead of guessing.
 
-   Also run `npm audit` (full, not just `--omit=dev`) and note anything
-   high/critical — CI's lint job only runs `npm audit --omit=dev
+   Also run `pnpm audit` (full, not just `--prod`) and note anything
+   high/critical — CI's lint job only runs `pnpm audit --prod
    --audit-level=high`, so this is the one point that also catches a
    high/critical vulnerability in a dev-only dependency before it ships.
 
-   Then judge coverage on quality, not just the `npm run test:coverage`
+   Then judge coverage on quality, not just the `pnpm run test:coverage`
    percentage: find the gaps and weight by risk (an uncovered
    error-handling or security-check branch matters more than an uncovered
    getter); audit existing tests for meaningfulness, not just count (flag
@@ -434,7 +434,7 @@ commit is self-consistent), and run `npm install --package-lock-only` so
    aren't part of this step. These scripts import from `dist/`, so they
    exercise whatever Phase 4.1's `npm run build` just produced — don't
    skip straight to this step against a stale `dist/` from before this
-   run. `npm run test:live-examples` (`scripts/run-live-examples.sh`) runs
+   run. `pnpm run test:live-examples` (`scripts/run-live-examples.sh`) runs
    all of them concurrently with per-script logs and a PASS/SKIP/FAIL line
    each, and re-execs under `zsh -ic` so provider keys exported from the
    user's zsh profile are visible — a plain agent tool shell doesn't source
@@ -486,7 +486,7 @@ commit is self-consistent), and run `npm install --package-lock-only` so
    - Docs updated, and whether a `coolhand-python` companion issue/PR is
      needed and missing.
    - Red-team findings split into fixed vs. flagged-for-decision.
-   - Phase 4's lint/typecheck/test/build result, the `npm audit` result,
+   - Phase 4's lint/typecheck/test/build result, the `pnpm audit` result,
      and the live-example script results (pass/skip/fail per script).
    - A clear go/no-go verdict for this release, with the blocking items
      listed if no-go (e.g. a flagged-not-fixed red-team finding, a failing
@@ -505,8 +505,7 @@ commit is self-consistent), and run `npm install --package-lock-only` so
 
 ## Safety
 
-- Bumping `package.json`'s version, running `sync-version` and `npm
-  install --package-lock-only`, and finalizing the CHANGELOG heading are
+- Bumping `package.json`'s version, running `sync-version`, and finalizing the CHANGELOG heading are
   all in scope and don't need a stop-and-ask — they're mechanical and
   reversible, being commits on a disposable `release/vX.Y.Z` branch rather
   than `main`. They happen in Phase 3, before Phase 4 validates the

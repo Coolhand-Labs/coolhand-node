@@ -159,15 +159,15 @@ Network failures and non-JSON response bodies throw a plain `Error` without a `s
 ## Verifying against a live server
 
 The unit suite mocks the transport. `test/live/llm-references.live.ts` does not — it runs both
-methods against a real Coolhand server. It is excluded from `npm test` because it needs a reachable
-server; run it explicitly via `npm run test:live`. Its unauthenticated assertions (missing/invalid
+methods against a real Coolhand server. It is excluded from `pnpm test` because it needs a reachable
+server; run it explicitly via `pnpm run test:live`. Its unauthenticated assertions (missing/invalid
 API key) need only a reachable server; the authenticated assertions additionally need a real private
 key and are skipped when one isn't configured:
 
 ```bash
 COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 \
 COOLHAND_LIVE_API_KEY=<your private key> \
-npm run test:live
+pnpm run test:live
 ```
 
 Every request it makes is read-only, so it is safe against a shared development database. See

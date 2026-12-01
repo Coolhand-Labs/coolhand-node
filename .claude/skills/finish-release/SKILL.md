@@ -48,10 +48,9 @@ proceeds on its own; a full run takes about 16 minutes.
 4. Check all of these, and stop and tell the user which one failed:
    - `X.Y.Z` is greater than the latest tag (`git describe --tags --abbrev=0
      origin/main`).
-   - `src/version.ts` (`PACKAGE_VERSION`) and both `version` fields at the top
-     of `package-lock.json` show `X.Y.Z` on the PR head. CI only checks
-     `package.json`, so a missed `sync-version` or lockfile bump would
-     otherwise publish silently.
+   - `src/version.ts` (`PACKAGE_VERSION`) shows `X.Y.Z` on the PR head. CI only
+     checks `package.json`, so a missed `sync-version` would otherwise publish
+     silently.
    - `CHANGELOG.md` on the PR head has a `## [X.Y.Z] - YYYY-MM-DD` heading.
    - The PR is open, not a draft, `mergeable` is `MERGEABLE` (no conflicts),
      and `gh pr checks <n>` shows every check passed (none pending or
@@ -77,7 +76,7 @@ proceeds on its own; a full run takes about 16 minutes.
    or pending check; if the merge is still refused, stop and report.
 3. `git fetch origin main --tags`. Get the merge commit with `gh pr view <n>
    --json mergeCommit --jq .mergeCommit.oid` and confirm it is on
-   `origin/main`. Re-read `package.json`, `src/version.ts`, `package-lock.json`
+   `origin/main`. Re-read `package.json`, `src/version.ts`
    and the CHANGELOG heading at that sha (`git show <sha>:...`): they must
    still say `X.Y.Z`.
 

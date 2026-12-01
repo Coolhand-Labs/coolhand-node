@@ -2,14 +2,14 @@
  * End-to-end proof of `searchTemplates`/`getTemplate` against a REAL Coolhand server. Nothing here
  * is mocked — every assertion is about a response that actually came off the wire.
  *
- * Run it with `npm run test:live`; it is not part of `npm test`, because it needs a reachable
+ * Run it with `pnpm run test:live`; it is not part of `pnpm test`, because it needs a reachable
  * server and a real private API key that CI does not have. It is opt-in rather than conditionally
  * skipped on purpose: if you ask for it, it runs, and a missing prerequisite is a hard failure
  * rather than a green run that quietly proved nothing.
  *
  *   COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 \
  *   COOLHAND_LIVE_API_KEY=<your private key> \
- *   npm run test:live
+ *   pnpm run test:live
  *
  * The key is read from the environment and never written down here — it is a live credential.
  *

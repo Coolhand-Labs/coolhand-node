@@ -2,7 +2,7 @@
  * End-to-end proof of `listClientFiles`/`downloadClientFile`/`updateClientFileStatus` against a REAL
  * Coolhand server. Nothing here is mocked.
  *
- * Run it with `npm run test:live`. In addition to the variables `env.ts` requires —
+ * Run it with `pnpm run test:live`. In addition to the variables `env.ts` requires —
  * `COOLHAND_LIVE_API_KEY` must be a client admin's **per-user** private key — the refusal tests
  * need one credential of each refused kind:
  *

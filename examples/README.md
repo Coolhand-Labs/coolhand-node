@@ -54,7 +54,7 @@ interceptor code.
 
 ### Prerequisites
 
-Build the package first (`npm run build`) — all of these scripts import from
+Build the package first (`pnpm run build`) — all of these scripts import from
 `../dist/index.js`. Then set `COOLHAND_API_KEY` plus the API key(s) for
 whichever script(s) you want to run:
 
@@ -73,7 +73,7 @@ doesn't have every key configured, and isn't treated as a failure.
 ### Running
 
 ```bash
-npm run build
+pnpm run build
 node examples/openai-example.js
 node examples/anthropic-example.js
 node examples/basic.js
@@ -84,7 +84,7 @@ node examples/abandoned-stream.js
 Or run them all in parallel and get a pass/skip/fail line per script:
 
 ```bash
-npm run test:live-examples
+pnpm run test:live-examples
 ```
 
 This re-runs itself under `zsh -ic` when zsh is installed, so provider keys exported from
