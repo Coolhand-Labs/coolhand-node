@@ -241,6 +241,24 @@ describe('ExperimentEventService', () => {
       await service.flush();
     });
 
+    it('does not repeat the full-queue warning each time a batch frees room', async () => {
+      const service = newService();
+      let n = 0;
+      // The first three sends each find the queue full again: room for 500 freed, 501 offered.
+      const fetchMock = jest.fn().mockImplementation(async (_url: string, init: any) => {
+        if (fetchMock.mock.calls.length <= 3) {
+          for (let i = 0; i < MAX_EVENTS_PER_BATCH + 1; i += 1) { service.expose(exposure(`refill-${n++}`)); }
+        }
+        return accepted(JSON.parse(init.body).events.length);
+      });
+      (global as any).fetch = fetchMock;
+
+      for (let i = 0; i < MAX_QUEUED_EVENTS + 1; i += 1) { service.expose(exposure(`call-${i}`)); }
+      await service.flush();
+
+      expect(warn.mock.calls.filter(([message]) => String(message).includes('queue is full'))).toHaveLength(1);
+    });
+
     it('resolves flush when sending fails', async () => {
       (global as any).fetch = jest.fn().mockRejectedValue(new Error('ECONNREFUSED'));
       const service = newService();

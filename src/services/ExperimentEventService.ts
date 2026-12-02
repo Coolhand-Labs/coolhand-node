@@ -164,7 +164,7 @@ export class ExperimentEventService extends BaseService {
       batch.push(event);
     }
     this.queue = held.concat(this.queue.slice(i));
-    if (this.queue.length < MAX_QUEUED_EVENTS) { this.warnedFull = false; }
+    if (this.queue.length === 0) { this.warnedFull = false; }
     return batch;
   }
 

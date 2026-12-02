@@ -41,7 +41,7 @@ if (experiment) { // null on a dry run
 |---|---|---|
 | `listExperiments(params?)` | `GET /api/v2/experiments` | Filters: `status`, `origin`, `kind`, `workloadId`, `page`, `per` (max 100). Returns `{ experiments, pagination }`, pagination read from the `X-*` headers. |
 | `getExperiment(id)` | `GET /api/v2/experiments/{id}` | Adds `result` (the last evaluation) and `revisions`. |
-| `getExperimentByKey(key)` | `GET /api/v2/experiments/by_key/{key}` | Each `/`-separated part of the key is URL-encoded on its own (`a#b/c` → `a%23b/c`). |
+| `getExperimentByKey(key)` | `GET /api/v2/experiments/by_key/{key}` | Each `/`-separated part of the key is URL-encoded on its own (`a#b/c` → `a%23b/c`). A key with an empty, `.` or `..` part (`a/`, `a//b`, `a/../b`) can't be put in that path, so it is refused before sending. |
 | `registerExperiment(params)` | `POST /api/v2/experiments` | 2-10 `arms`, exactly one `champion`. `Date`s are sent as ISO 8601. |
 | `updateExperiment(id, params)` | `PATCH /api/v2/experiments/{id}` | `name`, `hypothesis`, `primary_metric`, `evaluate_at`, or `status: 'concluded' \| 'cancelled'`. An ended test can't be reopened. |
 
@@ -79,14 +79,17 @@ await coolhand.flush(); // before process.exit(), or in a shutdown handler
   errors. The rest of the batch is unaffected.
 - At most 10,000 events are held; past that, new ones are dropped with a warning.
 - Pending events keep the process alive until they are sent, so a script that simply ends still
-  sends them. `process.exit()` does not wait: call `await coolhand.flush()` first. `flush()`
+  sends them. `process.exit()` does not wait: call `await coolhand.flush()` first (it waits for
+  experiment events only; captured logs are sent as each call completes). `flush()`
   resolves once the queue is empty, including events queued while it runs.
 - While Coolhand is unreachable, each batch can take two request timeouts (`requestTimeoutMs`,
   30 seconds by default) before it is dropped, and batches go one at a time, so a large backlog
   can hold a process open for minutes. Lower `requestTimeoutMs`, or race `flush()` against your own
   deadline, if that matters.
 
-Rejected events, dropped events and a full queue go to `console.warn` unless `silent` (the default). The event fields are in the API
+A batch dropped after a failed request goes to `console.error` whatever `silent` is; rejected,
+oversized and wrong-type events and the full-queue notice go to `console.warn` unless `silent`
+(the default). The event fields are in the API
 reference (`Report Experiment Events`) and in the `ExperimentRegisteredEvent`,
 `ExperimentExposureEvent` and `ExperimentEndedEvent` types.
 
