@@ -1,0 +1,204 @@
+import {
+  ExperimentEndedEvent,
+  ExperimentEvent,
+  ExperimentEventResult,
+  ExperimentExposureEvent,
+  ExperimentRegisteredEvent
+} from '../types';
+import { BaseService, BaseServiceConfig, HttpError } from './BaseService.js';
+
+export interface ExperimentEventServiceConfig extends BaseServiceConfig {}
+
+/** The endpoint's per-request limit. */
+export const MAX_EVENTS_PER_BATCH = 500;
+/** The endpoint rejects registrations and endings past this many in one request. */
+export const MAX_REGISTRATIONS_AND_ENDINGS_PER_BATCH = 50;
+/** Events held while the server is slow or unreachable; past this, new ones are dropped. */
+export const MAX_QUEUED_EVENTS = 10_000;
+// The server refuses an ingest-key body over 10MB with a 413; stay a little under it.
+const MAX_BATCH_BYTES = 10 * 1024 * 1024 - 1024;
+const BATCH_ENVELOPE_BYTES = '{"events":[]}'.length;
+const DEFAULT_RETRY_DELAY_MS = 1_000;
+
+interface QueuedEvent {
+  json: string;
+  bytes: number;
+  /** A registration or ending, which count toward the per-request cap of 50. */
+  capped: boolean;
+}
+
+function isRetryable(error: unknown): boolean {
+  return !(error instanceof HttpError) || error.status === 429 || error.status >= 500;
+}
+
+/**
+ * The experiment service: Squishling's registrations, exposures and endings, batched into
+ * `POST /api/v2/experiment_events` with the key the SDK is configured with (the ingest key is
+ * enough). Reach it as `coolhand.experiments`.
+ *
+ * Each method serializes the event and queues it on the caller's turn, then returns; events queued
+ * in one turn of the event loop go out together, up to 500 per request (of which at most 50
+ * registrations and endings; the rest wait for the next request). A network error, `429` or
+ * `5xx` is retried once after a second (the server dedupes, so a resent batch is safe); any other
+ * failure, a full queue and every rejected event are logged, never thrown. Pending events keep the
+ * process alive until they are sent; call {@link flush} before an explicit `process.exit()`.
+ */
+export class ExperimentEventService extends BaseService {
+  private queue: QueuedEvent[] = [];
+  private draining: Promise<void> | null = null;
+  private drainScheduled = false;
+  private warnedFull = false;
+  private readonly retryDelayMs: number;
+
+  /** @param options.retryDelayMs Delay before the one retry (default 1000); for tests. */
+  constructor(config: ExperimentEventServiceConfig, options: { retryDelayMs?: number } = {}) {
+    super(config, '/api/v2/experiment_events');
+    this.retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  }
+
+  /** Queue an `experiment.registered` event. Never throws. */
+  public register(event: ExperimentRegisteredEvent): void {
+    this.enqueue('experiment.registered', event);
+  }
+
+  /** Queue an `experiment.exposure` event. Never throws. */
+  public expose(event: ExperimentExposureEvent): void {
+    this.enqueue('experiment.exposure', event);
+  }
+
+  /** Queue an `experiment.ended` event. Never throws. */
+  public ended(event: ExperimentEndedEvent): void {
+    this.enqueue('experiment.ended', event);
+  }
+
+  /** Send every queued event now and wait for all sends to finish. Never rejects. */
+  public async flush(): Promise<void> {
+    while (this.queue.length > 0 || this.draining) {
+      await this.drain();
+    }
+  }
+
+  private enqueue(type: ExperimentEvent['type'], event: unknown): void {
+    try {
+      const actual = typeof event === 'object' && event !== null ? (event as { type?: unknown }).type : undefined;
+      if (actual !== type) {
+        this.warn(`dropped an experiment event: expected type "${type}", got ${JSON.stringify(actual) ?? 'none'}`);
+        return;
+      }
+      if (this.queue.length >= MAX_QUEUED_EVENTS) {
+        if (!this.warnedFull) {
+          this.warnedFull = true;
+          this.warn(`experiment event queue is full (${MAX_QUEUED_EVENTS}); dropping new events until it drains`);
+        }
+        return;
+      }
+      // Serialized now, so a later mutation by the caller can't change what is sent and one
+      // unserializable event can't sink the whole batch it would have joined.
+      const json = JSON.stringify(event);
+      const bytes = Buffer.byteLength(json);
+      if (bytes + BATCH_ENVELOPE_BYTES > MAX_BATCH_BYTES) {
+        this.warn(`dropped a ${type} event: it is larger than the 10MB request limit`);
+        return;
+      }
+      this.queue.push({ json, bytes, capped: type !== 'experiment.exposure' });
+      this.scheduleDrain();
+    } catch (error) {
+      this.warn(`dropped a ${type} event: ${this.describeError(error)}`);
+    }
+  }
+
+  private scheduleDrain(): void {
+    if (this.drainScheduled || this.draining) { return; }
+    this.drainScheduled = true;
+    setImmediate(() => {
+      this.drainScheduled = false;
+      void this.drain();
+    });
+  }
+
+  // One batch in flight at a time; the loop picks up whatever was queued while it was sending.
+  private drain(): Promise<void> {
+    this.draining ??= (async () => {
+      try {
+        while (this.queue.length > 0) {
+          await this.send(this.takeBatch());
+        }
+      } finally {
+        this.draining = null;
+      }
+    })();
+    return this.draining;
+  }
+
+  // In queue order, skipping (and keeping for the next request) registrations and endings past the cap.
+  private takeBatch(): string[] {
+    const batch: string[] = [];
+    const held: QueuedEvent[] = [];
+    let bytes = BATCH_ENVELOPE_BYTES;
+    let capped = 0;
+    let i = 0;
+    for (; i < this.queue.length && batch.length < MAX_EVENTS_PER_BATCH; i += 1) {
+      const event = this.queue[i];
+      if (event.capped && capped >= MAX_REGISTRATIONS_AND_ENDINGS_PER_BATCH) {
+        held.push(event);
+        continue;
+      }
+      const next = event.bytes + (batch.length > 0 ? 1 : 0);
+      if (batch.length > 0 && bytes + next > MAX_BATCH_BYTES) { break; }
+      bytes += next;
+      if (event.capped) { capped += 1; }
+      batch.push(event.json);
+    }
+    this.queue = held.concat(this.queue.slice(i));
+    if (this.queue.length < MAX_QUEUED_EVENTS) { this.warnedFull = false; }
+    return batch;
+  }
+
+  private async send(batch: string[]): Promise<void> {
+    if (this.dryRun) {
+      this.log(`🚫 DRY RUN: Skipping ${batch.length} experiment event(s)`);
+      return;
+    }
+    const body = `{"events":[${batch.join(',')}]}`;
+    let text: string;
+    try {
+      try {
+        text = await this.post(body);
+      } catch (error) {
+        if (!isRetryable(error)) { throw error; }
+        await new Promise((resolve) => setTimeout(resolve, this.retryDelayMs));
+        text = await this.post(body);
+      }
+    } catch (error) {
+      this.warn(`dropped ${batch.length} experiment event(s): ${this.describeError(error)}`);
+      return;
+    }
+    try {
+      this.reportRejected(text);
+    } catch (error) {
+      this.warn(`sent ${batch.length} experiment event(s) but could not read the results: ${this.describeError(error)}`);
+    }
+  }
+
+  private async post(body: string): Promise<string> {
+    const { text } = await this.fetchWithHeaders(
+      this.apiEndpoint,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
+        body
+      },
+      'Experiment events request failed'
+    );
+    return text;
+  }
+
+  private reportRejected(text: string): void {
+    const { results } = this.parseJsonObject<{ results?: ExperimentEventResult[] }>(text, 'Experiment events');
+    for (const result of Array.isArray(results) ? results : []) {
+      if (result?.status === 'rejected') {
+        this.warn(`experiment event ${result.index} (${result.type ?? 'unknown type'}) was rejected: ${this.mask(JSON.stringify(result.errors))}`);
+      }
+    }
+  }
+}

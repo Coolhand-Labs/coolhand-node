@@ -169,6 +169,93 @@ describe('withContext', () => {
   });
 });
 
+describe('withContext experiment tags', () => {
+  const tag = { key: 'TicketTriage#call/haiku_is_enough', arm: 'challenger', fingerprint: '3f9a1c2b4d5e' };
+
+  function declaredWithWarning(ctx: any): { declared: unknown; warn: jest.SpyInstance } {
+    // setup.ts makes console.warn a shared jest.fn, so spying on it returns that mock with its old calls.
+    const warn = jest.spyOn(console, 'warn').mockImplementation();
+    warn.mockClear();
+    return { declared: withContext(ctx, () => getCurrentDeclared()), warn };
+  }
+
+  it('declares an experiment arm with no workload or template', () => {
+    expect(withContext({ experiment: tag }, () => getCurrentDeclared())).toEqual({ experiment: tag });
+  });
+
+  it('declares it beside a workload and template', () => {
+    expect(withContext({ workload: { key: 'W' }, template: { key: 'W/t' }, experiment: tag }, () => getCurrentDeclared()))
+      .toEqual({ workload: { key: 'W' }, template: { key: 'W/t' }, experiment: tag });
+  });
+
+  it('makes the fingerprint optional and sends only key, arm and fingerprint', () => {
+    expect(withContext({ experiment: { key: 'exp', arm: 'champion', extra: 'x' } as any }, () => getCurrentDeclared()))
+      .toEqual({ experiment: { key: 'exp', arm: 'champion' } });
+  });
+
+  it('accepts the 255- and 100-character limits', () => {
+    const experiment = { key: `a${'b'.repeat(254)}`, arm: `a${'b'.repeat(99)}` };
+    expect(withContext({ experiment }, () => getCurrentDeclared())).toEqual({ experiment });
+  });
+
+  it.each([
+    ['a missing arm', { key: 'exp' }],
+    ['a missing key', { arm: 'champion' }],
+    ['a key over 255 characters', { key: `a${'b'.repeat(255)}`, arm: 'champion' }],
+    ['an arm over 100 characters', { key: 'exp', arm: `a${'b'.repeat(100)}` }],
+    ['a key starting with punctuation', { key: '#exp', arm: 'champion' }],
+    ['a key with a space', { key: 'my exp', arm: 'champion' }],
+    ['a non-ASCII letter', { key: 'expé', arm: 'champion' }],
+    ['an uppercase fingerprint', { key: 'exp', arm: 'champion', fingerprint: 'ABC' }],
+    ['a fingerprint over 64 characters', { key: 'exp', arm: 'champion', fingerprint: 'a'.repeat(65) }],
+    ['an empty fingerprint', { key: 'exp', arm: 'champion', fingerprint: '' }],
+    ['a non-string arm', { key: 'exp', arm: 1 }],
+    ['a non-object', 'exp']
+  ])('drops all three for %s, warning instead of throwing', (_label, experiment) => {
+    const { declared, warn } = declaredWithWarning({ workload: { key: 'W' }, experiment });
+
+    expect(declared).toEqual({ workload: { key: 'W' } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('experiment ignored');
+  });
+
+  it('still runs fn and returns its result when the tag is invalid', () => {
+    jest.spyOn(console, 'warn').mockImplementation();
+    expect(withContext({ experiment: { key: 'exp' } as any }, () => 42)).toBe(42);
+  });
+
+  describe('nesting', () => {
+    it('inherits the outer tag, including into a block that declares a new workload', () => {
+      const inner = withContext({ experiment: tag }, () =>
+        withContext({ workload: { key: 'other' } }, () => getCurrentDeclared())
+      );
+      expect(inner).toEqual({ workload: { key: 'other' }, experiment: tag });
+    });
+
+    it('replaces the outer tag as a whole', () => {
+      const inner = withContext({ experiment: tag }, () =>
+        withContext({ experiment: { key: 'exp2', arm: 'champion' } }, () => getCurrentDeclared())
+      );
+      expect(inner).toEqual({ experiment: { key: 'exp2', arm: 'champion' } });
+    });
+
+    it('treats a null experiment as not given', () => {
+      const inner = withContext({ experiment: tag }, () =>
+        withContext({ experiment: null as any }, () => getCurrentDeclared())
+      );
+      expect(inner).toEqual({ experiment: tag });
+    });
+
+    it('clears the outer tag when the inner one is invalid, rather than counting toward the outer arm', () => {
+      jest.spyOn(console, 'warn').mockImplementation();
+      const inner = withContext({ workload: { key: 'W' }, experiment: tag }, () =>
+        withContext({ experiment: { key: 'exp', arm: 'bad arm' } }, () => getCurrentDeclared())
+      );
+      expect(inner).toEqual({ workload: { key: 'W' } });
+    });
+  });
+});
+
 describe('LoggingService payload', () => {
   function captureFetch(response: any = { id: 1 }): { body: () => any } {
     let body: any;
@@ -191,6 +278,28 @@ describe('LoggingService payload', () => {
     expect(log.declared).toEqual({ reporter: 'squishling', workload: { key: 'W' }, template: { key: 'W/t' } });
     expect(Object.keys(log).sort()).toEqual(['collector', 'declared', 'raw_request']);
     expect(log.raw_request.declared).toBeUndefined();
+  });
+
+  it('sends declared.experiment even when no workload or template is declared', async () => {
+    const seen = captureFetch();
+    const service = new LoggingService({ apiKey: 'k', silent: true });
+    const experiment = { key: 'TicketTriage#call/haiku_is_enough', arm: 'challenger', fingerprint: '3f9a1c2b4d5e' };
+
+    await withContext({ experiment }, () => service.logRequestToAPI(callData()));
+
+    expect(seen.body().llm_request_log.declared).toEqual({ experiment });
+  });
+
+  it('sends the experiment tag snapshotted at interception', async () => {
+    const seen = captureFetch();
+    const data = callData();
+    withContext({ experiment: { key: 'exp', arm: 'challenger' } }, () => snapshotDeclared(data));
+
+    await withContext({ experiment: { key: 'exp', arm: 'champion' } }, () =>
+      new LoggingService({ apiKey: 'k', silent: true }).logRequestToAPI(data)
+    );
+
+    expect(seen.body().llm_request_log.declared).toEqual({ experiment: { key: 'exp', arm: 'challenger' } });
   });
 
   it('omits declared entirely when no context is active', async () => {

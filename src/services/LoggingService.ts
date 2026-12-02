@@ -73,7 +73,7 @@ export class LoggingService extends BaseService {
       const text = typeof warning === 'object' && warning !== null && 'message' in warning
         ? String(warning.message)
         : String(warning);
-      console.warn(`[coolhand-node] ⚠️ Coolhand warning: ${text}`);
+      this.warn(`Coolhand warning: ${text}`);
     }
   }
 

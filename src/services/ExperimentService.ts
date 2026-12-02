@@ -1,0 +1,197 @@
+import {
+  ExperimentDetail,
+  ExperimentRevision,
+  ExperimentStatusInfo,
+  ExperimentSummary,
+  ListExperimentsParams,
+  ListExperimentsResponse,
+  RegisterExperimentParams,
+  UpdateExperimentParams
+} from '../types';
+import { BaseService, BaseServiceConfig, HttpError } from './BaseService.js';
+
+export interface ExperimentServiceConfig extends BaseServiceConfig {}
+
+// The server answers the status read with `Cache-Control: max-age=60, private`.
+const STATUS_CACHE_TTL_MS = 60_000;
+const STATUSES: readonly string[] = ['running', 'concluded', 'cancelled'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function nullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function toRevision(raw: unknown): ExperimentRevision | null {
+  if (!isRecord(raw) || typeof raw.fingerprint !== 'string' || !STATUSES.includes(String(raw.status))) { return null; }
+  const trafficPercent = typeof raw.traffic_percent === 'number' ? raw.traffic_percent : null;
+  return {
+    fingerprint: raw.fingerprint,
+    status: raw.status as ExperimentRevision['status'],
+    traffic_percent: trafficPercent,
+    registered_at: nullableString(raw.registered_at) ? raw.registered_at : null,
+    ended_at: nullableString(raw.ended_at) ? raw.ended_at : null
+  };
+}
+
+// Projects either the ingest-key status body or the private-key detail body onto the status
+// fields, so a caller sees the same shape whichever key the SDK holds. `null` if it isn't one.
+function toStatusInfo(raw: unknown): ExperimentStatusInfo | null {
+  if (!isRecord(raw) || typeof raw.key !== 'string' || !STATUSES.includes(String(raw.status))) { return null; }
+  if (typeof raw.started_at !== 'string' || typeof raw.evaluate_at !== 'string') { return null; }
+  const revisions = Array.isArray(raw.revisions) ? raw.revisions.map(toRevision) : [];
+  if (revisions.some((revision) => revision === null)) { return null; }
+  return {
+    key: raw.key,
+    status: raw.status as ExperimentStatusInfo['status'],
+    started_at: raw.started_at,
+    evaluate_at: raw.evaluate_at,
+    ended_at: nullableString(raw.ended_at) ? raw.ended_at : null,
+    revisions: revisions as ExperimentRevision[]
+  };
+}
+
+/**
+ * Access to `/api/v2/experiments`: list, show (by hashid or by key), register and update — all with
+ * the **private** API key, throwing on failure like the other read services — plus
+ * {@link experimentStatus}, which works with the ingest key and never throws.
+ */
+export class ExperimentService extends BaseService {
+  private statusCache = new Map<string, { expiresAt: number; status: Promise<ExperimentStatusInfo | null> }>();
+
+  constructor(config: ExperimentServiceConfig) {
+    super(config, '/api/v2/experiments');
+  }
+
+  /**
+   * List the client's experiments, newest first, detected and registered alike.
+   *
+   * @returns `{ experiments, pagination }`. `pagination` is read from the `X-Page`/`X-Per-Page`/
+   *   `X-Total-Count`/`X-Total-Pages` headers.
+   * @throws Error on network failure or a non-JSON body. {@link HttpError} with `status` on a
+   *   non-2xx response: `401` for a missing/invalid/public key, `422` for an unknown `status`,
+   *   `origin` or `kind`.
+   */
+  public async listExperiments(params: ListExperimentsParams = {}): Promise<ListExperimentsResponse> {
+    const url = new URL(this.apiEndpoint);
+    this.setQueryParams(url, {
+      status: params.status,
+      origin: params.origin,
+      kind: params.kind,
+      workload_id: params.workloadId,
+      page: params.page,
+      per: params.per
+    });
+    const { body, headers } = await this.getJsonWithHeaders<ExperimentSummary[]>(url.toString(), 'Experiment');
+    return { experiments: body, pagination: this.paginationFromHeaders(headers, body, params) };
+  }
+
+  /**
+   * One experiment by hashid, with its last evaluation (`result`) and Squishling `revisions`.
+   *
+   * @throws Error if `id` is blank or a bare dot-segment, on network failure or a non-JSON body.
+   *   {@link HttpError} with `status` on a non-2xx response: `404` for an unknown id or one
+   *   belonging to another client, `401` for a missing/invalid/public key.
+   */
+  public async getExperiment(id: string): Promise<ExperimentDetail> {
+    const url = this.buildResourceUrl(id, 'getExperiment: id must be a non-empty string');
+    return this.getJson<ExperimentDetail>(url.toString(), 'Experiment');
+  }
+
+  /**
+   * One experiment by the key it was registered with. Same body as {@link getExperiment}. With the
+   * ingest key the server returns only the status fields; use {@link experimentStatus} for that.
+   *
+   * @throws Error if `key` is blank or has an empty/`.`/`..` segment (before any request), on
+   *   network failure or a non-JSON body. {@link HttpError} with `status` on a non-2xx response:
+   *   `404` for an unknown key, `401` for a missing/invalid key.
+   */
+  public async getExperimentByKey(key: string): Promise<ExperimentDetail> {
+    return this.getJson<ExperimentDetail>(this.buildByKeyUrl(key, 'getExperimentByKey'), 'Experiment');
+  }
+
+  /**
+   * Register an A/B test for Coolhand to score nightly. `Date` timestamps are sent as ISO 8601 UTC.
+   *
+   * @returns The registered experiment (detail view), or `null` on a dry run (nothing is sent).
+   * @throws Error on network failure, a non-JSON body or an invalid `Date`. {@link HttpError} with
+   *   `status` on a non-2xx response: `422` (`{ errors: { field: [messages] } }`) for an invalid
+   *   or taken key, a bad arm set or too many running tests, `401` for a missing/invalid/public key.
+   */
+  public async registerExperiment(params: RegisterExperimentParams): Promise<ExperimentDetail | null> {
+    const experiment: Record<string, unknown> = {
+      ...params,
+      evaluate_at: this.toTimestampParam(params.evaluate_at, 'evaluate_at'),
+      started_at: this.toTimestampParam(params.started_at, 'started_at')
+    };
+    if (this.dryRun) {
+      this.log(`🚫 DRY RUN: Skipping registerExperiment for key "${params.key}"`);
+      return null;
+    }
+    const { record } = await this.sendJson<ExperimentDetail>(this.apiEndpoint, 'POST', { experiment }, 'Experiment');
+    return record;
+  }
+
+  /**
+   * Change an experiment's name, hypothesis, `evaluate_at` or `primary_metric`, or end it by
+   * setting `status` to `concluded` or `cancelled`. Only the fields given are sent.
+   *
+   * @returns The updated experiment (detail view), or `null` on a dry run (nothing is sent).
+   * @throws Error if `id` is blank or a bare dot-segment, on network failure, a non-JSON body or an
+   *   invalid `Date`. {@link HttpError} with `status` on a non-2xx response: `422` for reopening a
+   *   concluded or cancelled test or an invalid field, `404` for an unknown id.
+   */
+  public async updateExperiment(id: string, params: UpdateExperimentParams): Promise<ExperimentDetail | null> {
+    const url = this.buildResourceUrl(id, 'updateExperiment: id must be a non-empty string');
+    const experiment: Record<string, unknown> = { ...params };
+    if (params.evaluate_at !== undefined) {
+      experiment.evaluate_at = this.toTimestampParam(params.evaluate_at, 'evaluate_at');
+    }
+    if (this.dryRun) {
+      this.log(`🚫 DRY RUN: Skipping updateExperiment for experiment ${id}`);
+      return null;
+    }
+    const { record } = await this.sendJson<ExperimentDetail>(url.toString(), 'PATCH', { experiment }, 'Experiment');
+    return record;
+  }
+
+  /**
+   * Whether an experiment, and each of its fingerprints, should still run. Works with the ingest
+   * key (which only reads experiments Squishling reported) as well as the private key.
+   *
+   * Every outcome, including `null`, is cached per key for 60 seconds, and concurrent calls for one
+   * key share a request, so a caller can ask before every assignment.
+   *
+   * @returns The status, or `null` for an unknown key, any error or a timeout (callers fall back to
+   *   the champion). Never rejects.
+   */
+  public experimentStatus(key: string): Promise<ExperimentStatusInfo | null> {
+    const now = Date.now();
+    const cached = this.statusCache.get(key);
+    if (cached && cached.expiresAt > now) { return cached.status; }
+
+    const status = this.fetchStatus(key);
+    for (const [cachedKey, entry] of this.statusCache) {
+      if (entry.expiresAt <= now) { this.statusCache.delete(cachedKey); }
+    }
+    this.statusCache.set(key, { expiresAt: now + STATUS_CACHE_TTL_MS, status });
+    return status;
+  }
+
+  private async fetchStatus(key: string): Promise<ExperimentStatusInfo | null> {
+    try {
+      const body = await this.getJson<unknown>(this.buildByKeyUrl(key, 'experimentStatus'), 'Experiment');
+      const status = toStatusInfo(body);
+      if (!status) { this.warn(`experimentStatus("${key}"): unexpected response shape`); }
+      return status;
+    } catch (error) {
+      // A 404 is the normal answer for an experiment the server doesn't know (yet).
+      if (!(error instanceof HttpError && error.status === 404)) {
+        this.warn(`experimentStatus("${key}") failed: ${this.describeError(error)}`);
+      }
+      return null;
+    }
+  }
+}

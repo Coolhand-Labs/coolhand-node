@@ -353,6 +353,23 @@ The comparison window is fixed server-side and is not windowed by `daysBack`, un
 `metrics`; join the two on workload `id`. A `503` means it could not be computed, not zero savings.
 See [docs/savings.md](./docs/savings.md).
 
+## Experiments (A/B Tests)
+
+Register, read and end A/B tests with your **private** API key, report Squishling's experiment
+events with the ingest key, and ask whether an experiment should still run:
+
+```typescript
+await coolhand.registerExperiment({ key: 'checkout-copy', name: 'Shorter copy', evaluate_at: new Date('2026-12-21'),
+  arms: [{ key: 'control', role: 'champion' }, { key: 'short', role: 'challenger' }] });
+const { experiments } = await coolhand.listExperiments({ status: 'running' });
+
+coolhand.experiments.expose(exposureEvent);                  // queued and batched, never throws
+const status = await coolhand.experimentStatus('checkout-copy'); // null on any error
+```
+
+Tag captured calls with an arm via `withContext({ experiment: { key, arm } }, fn)`. See
+[docs/experiments.md](./docs/experiments.md).
+
 ## Reading the Help Center
 
 `HelpCenterDocsService` reads the Coolhand help center (the same pages as coolhandlabs.com/help and
@@ -665,6 +682,10 @@ attached; see [docs/feedback-search.md](./docs/feedback-search.md),
 [docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) for details.
 `upsertWorkload` and `upsertTemplate` also throw (invalid keys, or an `HttpError` such as `422` for a
 taken name); see [docs/declared-workloads.md](./docs/declared-workloads.md).
+The experiment reads and writes (`listExperiments`, `getExperiment`, `getExperimentByKey`,
+`registerExperiment`, `updateExperiment`) throw the same way. The experiment service
+(`coolhand.experiments`) and `experimentStatus` never throw: they log and drop, or resolve to `null`;
+see [docs/experiments.md](./docs/experiments.md).
 
 ## Security
 
@@ -689,6 +710,7 @@ taken name); see [docs/declared-workloads.md](./docs/declared-workloads.md).
 - **[Reading Referenced Files (Search + Sessions)](./docs/llm-reference-search.md)** - Search files your logged requests reference, and drill down to the individual sessions for one file, using the private API key.
 - **[Reading the Help Center (Search + Get + Categories)](./docs/help-center.md)** - Search and read Coolhand's help center articles, with no API key required.
 - **[Linking Feedback to an Optimization](./docs/feedback-links.md)** - Attach feedback to an optimization as evidence, singly or in bulk, using the private API key.
+- **[Experiments (A/B Tests)](./docs/experiments.md)** - Register, read and end A/B tests, report Squishling's experiment events in batches, check whether an experiment should still run, and tag captured calls with an arm.
 - **[Declared Workloads and Templates](./docs/declared-workloads.md)** - Declare which workload and template captured calls belong to with `withContext`, and create or rename them by key.
 - **[diagnostics_channel Interception (design)](./docs/diagnostics-channel-interception.md)** - Design exploration of a structural fix for requests that bypass global monitoring.
 

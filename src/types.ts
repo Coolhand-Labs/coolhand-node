@@ -81,12 +81,24 @@ export interface DeclaredTemplate {
   name?: string;
 }
 
+/**
+ * The experiment arm a call ran under. `key` and `arm`: at most 255 / 100 characters, starting with a
+ * letter or digit, made of letters, digits and `_.:#/?!-`. `fingerprint`: 1-64 lowercase hex.
+ */
+export interface DeclaredExperiment {
+  key: string;
+  arm: string;
+  fingerprint?: string;
+}
+
 /** The identity passed to `withContext` and sent as `llm_request_log.declared`. */
 export interface DeclaredContext {
   /** Who is declaring (e.g. `"squishling"`). Applies only when a record is first created. */
   reporter?: string;
   workload?: DeclaredWorkload;
   template?: DeclaredTemplate;
+  /** An invalid one is dropped with a warning rather than thrown; see `docs/experiments.md`. */
+  experiment?: DeclaredExperiment;
 }
 
 export interface CoolhandLogResponse {
@@ -1154,4 +1166,200 @@ export interface StepTemplate {
 export interface ListStepTemplatesResponse {
   stepTemplates: StepTemplate[];
   pagination: Pagination;
+}
+
+// --- Experiments (A/B tests) ---
+
+export type ExperimentStatus = 'running' | 'concluded' | 'cancelled';
+export type ExperimentOrigin = 'detected' | 'bakeoff' | 'api' | 'admin' | 'squishling';
+export type ExperimentKind = 'model' | 'temperature' | 'provider' | 'mixed' | 'prompt' | 'bakeoff' | 'custom';
+export type ExperimentPrimaryMetric =
+  | 'correctness_pass_rate' | 'feedback' | 'failures' | 'correctness_score' | 'cost' | 'latency';
+export type ExperimentVerdict = 'winner' | 'equivalent' | 'inconclusive';
+export type ExperimentArmRole = 'champion' | 'challenger';
+export type ExperimentArmType = 'template' | 'metadata_tag' | 'bakeoff_champion' | 'bakeoff_challenger';
+
+export interface ExperimentArm {
+  key: string;
+  name: string;
+  role: ExperimentArmRole;
+  arm_type: ExperimentArmType;
+  /** Hashid of the template whose traffic is this arm. */
+  template_id: string | null;
+  /** For an arm scored on tagged logs: declare this on each of its calls (`withContext`). */
+  declared: { experiment: { key: string; arm: string } } | null;
+}
+
+/** One experiment as {@link ListExperimentsResponse} lists it. Timestamps are ISO 8601 UTC. */
+export interface ExperimentSummary {
+  /** Experiment hashid. */
+  id: string;
+  key: string;
+  name: string;
+  hypothesis: string | null;
+  kind: ExperimentKind;
+  origin: ExperimentOrigin;
+  status: ExperimentStatus;
+  primary_metric: ExperimentPrimaryMetric;
+  workload_id: string | null;
+  started_at: string;
+  evaluate_at: string;
+  ended_at: string | null;
+  evaluated_at: string | null;
+  verdict: ExperimentVerdict | null;
+  recommended_arm_key: string | null;
+  arms: ExperimentArm[];
+}
+
+/** One challenger of a Squishling experiment, per fingerprint. */
+export interface ExperimentRevision {
+  fingerprint: string;
+  status: ExperimentStatus;
+  /** The challenger's latest share of traffic. */
+  traffic_percent: number | null;
+  /** The first registration's `sent_at`; `null` until one arrives. */
+  registered_at: string | null;
+  ended_at: string | null;
+}
+
+/** A single experiment with its last evaluation. */
+export interface ExperimentDetail extends ExperimentSummary {
+  // Free-form on the wire (`additionalProperties: true`): the evaluation `window` and per-metric
+  // `metrics`, whose keys depend on the experiment's arms and metrics.
+  result: Record<string, unknown>;
+  /** Oldest first; empty for experiments Squishling did not report. */
+  revisions: ExperimentRevision[];
+}
+
+/**
+ * Whether an experiment, and each of its fingerprints, should still run: what
+ * `GET /api/v2/experiments/by_key/{key}` returns for the ingest key, and a subset of
+ * {@link ExperimentDetail}, so it is read the same whichever key the SDK holds.
+ */
+export interface ExperimentStatusInfo {
+  key: string;
+  status: ExperimentStatus;
+  started_at: string;
+  evaluate_at: string;
+  ended_at: string | null;
+  revisions: ExperimentRevision[];
+}
+
+/** Filters for `ExperimentService#listExperiments`. An unknown enum value is a `422`. */
+export interface ListExperimentsParams {
+  status?: ExperimentStatus;
+  origin?: ExperimentOrigin;
+  kind?: ExperimentKind;
+  /** Workload hashid. */
+  workloadId?: string;
+  page?: number;
+  /** At most 100 (default 25). */
+  per?: number;
+}
+
+export interface ListExperimentsResponse {
+  experiments: ExperimentSummary[];
+  pagination: Pagination;
+}
+
+export interface RegisterExperimentArm {
+  key: string;
+  role: ExperimentArmRole;
+  name?: string;
+  /** Score this arm on a template's traffic, by hashid or by `template_external_key`. */
+  template_id?: string;
+  template_external_key?: string;
+}
+
+/** Body of `POST /api/v2/experiments`, sent as `{ experiment: ... }`. */
+export interface RegisterExperimentParams {
+  /** Letters, digits and `_.:#/?!-`, at most 255 characters, not starting with `auto-`. */
+  key: string;
+  name: string;
+  evaluate_at: TimeBound;
+  /** 2-10 arms, exactly one `champion`. */
+  arms: RegisterExperimentArm[];
+  /** At most 2000 characters. */
+  hypothesis?: string;
+  /** Default `custom`. */
+  kind?: Exclude<ExperimentKind, 'bakeoff'>;
+  /** Default `correctness_pass_rate`. */
+  primary_metric?: ExperimentPrimaryMetric;
+  /** Default: now. */
+  started_at?: TimeBound;
+  /** Workload hashid. */
+  workload_id?: string;
+}
+
+/** Body of `PATCH /api/v2/experiments/{id}`. Only the fields given are sent. */
+export interface UpdateExperimentParams {
+  name?: string;
+  hypothesis?: string;
+  primary_metric?: ExperimentPrimaryMetric;
+  evaluate_at?: TimeBound;
+  /** End a running experiment; a concluded or cancelled one can't be reopened. */
+  status?: Exclude<ExperimentStatus, 'running'>;
+}
+
+// Squishling's experiment reports, sent through `coolhand.experiments` to
+// `POST /api/v2/experiment_events` exactly as given. Field rules are in the API definition.
+
+/** Sent the first time a process reports an exposure at a fingerprint and `traffic_percent`. */
+export interface ExperimentRegisteredEvent {
+  type: 'experiment.registered';
+  experiment_key: string;
+  name?: string;
+  /** The declared workload key. */
+  workload?: string;
+  fingerprint: string;
+  hypothesis: { text: string; lowers?: string[]; raises?: string[]; holds?: string[] };
+  /** `starts_at` null or absent: the first registration or exposure. */
+  window: { starts_at?: string | null; ends_at: string };
+  unit?: { kind?: 'call' | 'input' | 'rule'; name?: string };
+  traffic_percent: number;
+  // `settings` is the challenger's own configuration, whatever Squishling changed.
+  challenger: { changed?: string[]; settings?: Record<string, unknown> };
+  squawk_on_end?: boolean;
+  squishling_version?: string;
+  sent_at: string;
+}
+
+/** One exposed call, on either arm. */
+export interface ExperimentExposureEvent {
+  type: 'experiment.exposure';
+  experiment_key: string;
+  fingerprint: string;
+  arm: string;
+  /** 0-9999. */
+  unit_bucket: number;
+  traffic_percent: number;
+  call_id: string;
+  /** The `client_unique_id`s of the call's logs; at most 100. */
+  request_ids?: string[];
+  accepted_request_id?: string | null;
+  occurred_at: string;
+  // Up to 8KB of Squishling's per-call facts (`squished`, `tokens`, `latency_ms`, ...).
+  facts?: Record<string, unknown>;
+}
+
+/** Sent the first time a process finds the experiment's window closed. */
+export interface ExperimentEndedEvent {
+  type: 'experiment.ended';
+  experiment_key: string;
+  fingerprint: string;
+  ended_at: string;
+  noticed_at?: string;
+}
+
+export type ExperimentEvent = ExperimentRegisteredEvent | ExperimentExposureEvent | ExperimentEndedEvent;
+
+/** The server's verdict on one event of a batch, in the batch's order. */
+export interface ExperimentEventResult {
+  index: number;
+  /** `null` when the event had no known type. */
+  type: ExperimentEvent['type'] | null;
+  /** `duplicate`: already stored, nothing changed. */
+  status: 'accepted' | 'duplicate' | 'rejected';
+  /** For a rejected event: field => messages. */
+  errors: Record<string, string[]> | null;
 }

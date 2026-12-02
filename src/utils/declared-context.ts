@@ -1,4 +1,4 @@
-import type { CoolhandCallData, DeclaredContext } from '../types';
+import type { CoolhandCallData, DeclaredContext, DeclaredExperiment } from '../types';
 import { descriptionProblem, keyProblem } from './entity-key.js';
 
 /** Minimal shape of Node's `AsyncLocalStorage` — all this module uses of it. */
@@ -126,15 +126,43 @@ function normalizeEntity<T extends 'workload' | 'template'>(
   return out;
 }
 
+// Mirrors the server's `Experiment::KEY_FORMAT` and `DeclaredExperimentTag`.
+const EXPERIMENT_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_.:#/?!-]*$/;
+const FINGERPRINT_RE = /^[0-9a-f]{1,64}$/;
+
+function experimentKeyLike(value: unknown, maxLength: number): value is string {
+  return typeof value === 'string' && value.length <= maxLength && EXPERIMENT_KEY_RE.test(value);
+}
+
+/**
+ * The experiment tag to declare, or `null` when it is invalid. Unlike a bad workload or template, a
+ * bad tag never throws: it is dropped with a warning so it can't break the caller's LLM call.
+ */
+function normalizeExperiment(value: unknown): DeclaredExperiment | null {
+  if (isPlainObject(value)) {
+    const { key, arm, fingerprint } = value;
+    if (experimentKeyLike(key, 255) && experimentKeyLike(arm, 100) &&
+        (fingerprint === undefined || (typeof fingerprint === 'string' && FINGERPRINT_RE.test(fingerprint)))) {
+      return Object.freeze(fingerprint === undefined ? { key, arm } : { key, arm, fingerprint });
+    }
+  }
+  console.warn(
+    '[coolhand-node] withContext: experiment ignored. It needs a `key` (at most 255 characters) and an `arm` ' +
+    '(at most 100) made of letters, digits and `_.:#/?!-`, and an optional lowercase hex `fingerprint`.'
+  );
+  return null;
+}
+
 /**
  * Validates `ctx` (throwing before anything runs) and merges it over `parent`: per top-level field
  * the innermost value wins, `workload`/`template` are replaced wholesale (never key-merged — `id`
  * would win server-side over a merged-in `key`), and a block that sets a `workload` without a
- * `template` does not inherit the outer template.
+ * `template` does not inherit the outer template. `experiment` is likewise replaced as a whole, and
+ * an invalid one clears the outer tag rather than letting its calls count toward the outer arm.
  */
 function mergeContext(parent: DeclaredContext | undefined, ctx: unknown): DeclaredContext {
   if (!isPlainObject(ctx)) {
-    throw new TypeError('withContext: first argument must be an object ({ reporter, workload, template })');
+    throw new TypeError('withContext: first argument must be an object ({ reporter, workload, template, experiment })');
   }
   if (ctx.reporter !== undefined && ctx.reporter !== null && typeof ctx.reporter !== 'string') {
     throw new TypeError('withContext: reporter must be a string');
@@ -146,6 +174,10 @@ function mergeContext(parent: DeclaredContext | undefined, ctx: unknown): Declar
   const template = ctx.template === undefined || ctx.template === null
     ? undefined
     : normalizeEntity('template', ctx.template, ['name']);
+
+  const experiment = ctx.experiment === undefined || ctx.experiment === null
+    ? parent?.experiment
+    : normalizeExperiment(ctx.experiment);
 
   const merged: DeclaredContext = {};
   const mergedReporter = reporter ?? parent?.reporter;
@@ -160,12 +192,13 @@ function mergeContext(parent: DeclaredContext | undefined, ctx: unknown): Declar
   if (mergedReporter !== undefined) { merged.reporter = mergedReporter; }
   if (mergedWorkload) { merged.workload = Object.freeze({ ...mergedWorkload }); }
   if (mergedTemplate) { merged.template = Object.freeze({ ...mergedTemplate }); }
+  if (experiment) { merged.experiment = experiment; }
   return Object.freeze(merged);
 }
 
 /**
- * Declares which workload/template (and optionally `reporter`) the LLM calls captured while `fn`
- * runs belong to. The declaration is sent as `llm_request_log.declared` and makes the server skip
+ * Declares which workload/template (and optionally `reporter` and an `experiment` arm) the LLM
+ * calls captured while `fn` runs belong to. The declaration is sent as `llm_request_log.declared` and makes the server skip
  * log-to-template matching. Propagates across `await`s via `AsyncLocalStorage`, and nests: see
  * {@link mergeContext}. Returns whatever `fn` returns (a promise stays a promise).
  *

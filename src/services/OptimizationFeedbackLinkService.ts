@@ -144,25 +144,7 @@ export class OptimizationFeedbackLinkService extends BaseService {
   }
 
   private async postLinks<T>(url: string, payload: Record<string, unknown>): Promise<T> {
-    const text = await this.fetchOrThrow(
-      url,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
-        body: JSON.stringify(payload)
-      },
-      'Feedback link request failed'
-    );
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`Feedback link response was not valid JSON: ${this.excerpt(text)}`);
-    }
-    if (parsed === null || typeof parsed !== 'object') {
-      throw new Error(`Feedback link response was not a JSON object: ${this.excerpt(text)}`);
-    }
-    return parsed as T;
+    const { record } = await this.sendJson<T>(url, 'POST', payload, 'Feedback link');
+    return record;
   }
 }
