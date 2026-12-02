@@ -382,6 +382,20 @@ describe('ExperimentEventService', () => {
     });
   });
 
+  it('falls back to a timer where setImmediate is missing', async () => {
+    const fetchMock = acceptAll();
+    const original = global.setImmediate;
+    (global as any).setImmediate = undefined;
+    try {
+      newService().expose(exposure());
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      global.setImmediate = original;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('sends nothing on a dry run', async () => {
     const fetchMock = acceptAll();
     const service = newService({ dryRun: true });

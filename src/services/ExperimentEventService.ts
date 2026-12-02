@@ -19,6 +19,7 @@ export const MAX_QUEUED_EVENTS = 10_000;
 const MAX_BATCH_BYTES = 10 * 1024 * 1024 - 1024;
 const BATCH_ENVELOPE_BYTES = '{"events":[]}'.length;
 const DEFAULT_RETRY_DELAY_MS = 1_000;
+const utf8 = new TextEncoder();
 
 interface QueuedEvent {
   json: string;
@@ -106,7 +107,7 @@ export class ExperimentEventService extends BaseService {
       // Serialized now, so a later mutation by the caller can't change what is sent and one
       // unserializable event can't sink the whole batch it would have joined.
       const json = JSON.stringify(event);
-      const bytes = Buffer.byteLength(json);
+      const bytes = utf8.encode(json).length;
       if (bytes + BATCH_ENVELOPE_BYTES > MAX_BATCH_BYTES) {
         this.warn(`dropped a ${type} event: it is larger than the 10MB request limit`);
         return;
@@ -120,11 +121,14 @@ export class ExperimentEventService extends BaseService {
 
   private scheduleDrain(): void {
     if (this.drainScheduled || this.draining) { return; }
-    this.drainScheduled = true;
-    setImmediate(() => {
+    const run = (): void => {
       this.drainScheduled = false;
       void this.drain();
-    });
+    };
+    // setImmediate runs after the current turn's I/O, so it gathers more events per batch than a
+    // timer; runtimes without it (browsers, Edge) fall back to one.
+    if (typeof setImmediate === 'function') { setImmediate(run); } else { setTimeout(run, 0); }
+    this.drainScheduled = true;
   }
 
   // One batch in flight at a time; the loop picks up whatever was queued while it was sending.

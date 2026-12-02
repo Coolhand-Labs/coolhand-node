@@ -104,9 +104,9 @@ if (status?.status !== 'running') { /* use the champion */ }
 started_at, evaluate_at, ended_at, revisions }`, where each revision (one per fingerprint) has its own
 `status`. It works with either key; with the ingest key the server answers only for experiments
 Squishling reported. It resolves to `null` for an unknown key, any error or a timeout, and never
-rejects. It gives up after 5 seconds (or `requestTimeoutMs`, if lower). Each answer, a 404
-included, is cached per key for 60 seconds (the server's `Cache-Control: max-age`); a timeout or
-other failure for 5 seconds. Concurrent calls for one key share a request.
+rejects. It gives up after 5 seconds (or `requestTimeoutMs`, if lower). Each answer is cached per
+key for 60 seconds (the server's `Cache-Control: max-age`); a 404, timeout or other failure for 5
+seconds. Concurrent calls for one key share a request.
 
 ## Experiment tags on captured logs
 

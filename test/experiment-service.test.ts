@@ -328,11 +328,12 @@ describe('ExperimentService', () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
-    it('caches an answer or a 404 per key for 60 seconds, and shares a request in flight', async () => {
+    it('caches an answer per key for 60 seconds and a 404 for 5, and shares a request in flight', async () => {
       jest.useFakeTimers({ now: new Date('2026-12-02T00:00:00Z') });
       const fetchMock = jest.fn()
         .mockResolvedValueOnce(response(STATUS))
         .mockResolvedValueOnce(response({ errors: {} }, { status: 404 }))
+        .mockResolvedValueOnce(response({ ...STATUS, key: 'missing' }))
         .mockResolvedValueOnce(response({ ...STATUS, status: 'concluded' }));
       (global as any).fetch = fetchMock;
       const service = newService();
@@ -344,13 +345,17 @@ describe('ExperimentService', () => {
       await expect(service.experimentStatus('missing')).resolves.toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(2);
 
+      jest.setSystemTime(new Date('2026-12-02T00:00:05Z'));
+      await expect(service.experimentStatus('missing')).resolves.toMatchObject({ key: 'missing' });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+
       jest.setSystemTime(new Date('2026-12-02T00:00:59Z'));
       await expect(service.experimentStatus(STATUS.key)).resolves.toEqual(STATUS);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
 
       jest.setSystemTime(new Date('2026-12-02T00:01:00Z'));
       await expect(service.experimentStatus(STATUS.key)).resolves.toMatchObject({ status: 'concluded' });
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
     });
   });
 });

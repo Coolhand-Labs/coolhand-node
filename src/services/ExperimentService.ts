@@ -20,8 +20,9 @@ interface StatusCacheEntry {
 
 // The server answers the status read with `Cache-Control: max-age=60, private`.
 const STATUS_CACHE_TTL_MS = 60_000;
-// A timeout or server error is kept only briefly: long enough to spare a struggling API a request per
-// caller, short enough that a blip doesn't hold everyone on the champion for a minute.
+// A 404, timeout or server error is kept only briefly: long enough to spare the API a request per
+// caller, short enough that a blip, or an experiment this process has just registered, isn't
+// reported unknown for a minute.
 const FAILED_STATUS_CACHE_TTL_MS = 5_000;
 // Callers wait on the status read before an assignment, so a hung API must cost them seconds, not
 // the SDK-wide 30s request timeout; on a timeout they fall back to the champion.
@@ -180,7 +181,7 @@ export class ExperimentService extends BaseService {
    * Whether an experiment, and each of its fingerprints, should still run. Works with the ingest
    * key (which only reads experiments Squishling reported) as well as the private key.
    *
-   * Each answer, a 404 included, is cached per key for 60 seconds (a failure for 5), and concurrent
+   * Each answer is cached per key for 60 seconds (a 404 or failure for 5), and concurrent
    * calls for one key share a request, so a caller can ask before every assignment. The request
    * gives up after 5 seconds (or `requestTimeoutMs`, if lower).
    *
@@ -219,7 +220,7 @@ export class ExperimentService extends BaseService {
       return status;
     } catch (error) {
       // A 404 is the normal answer for an experiment the server doesn't know (yet).
-      if (error instanceof HttpError && error.status === 404) { return null; }
+      if (error instanceof HttpError && error.status === 404) { return failed(); }
       this.warn(`experimentStatus("${key}") failed: ${this.describeError(error)}`);
       return failed();
     }
