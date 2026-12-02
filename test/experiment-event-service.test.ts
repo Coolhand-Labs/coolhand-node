@@ -323,12 +323,17 @@ describe('ExperimentEventService', () => {
       }, 202));
       const service = newService();
 
-      service.expose(exposure());
+      service.expose(exposure('a'));
+      service.expose(exposure('b'));
+      service.expose(exposure('c'));
+      service.ended(ended);
       await service.flush();
 
       expect(warn).toHaveBeenCalledTimes(2);
-      expect(warn.mock.calls[0][0]).toContain('experiment event 2 (unknown type) was rejected: {"type":["is not a known event type"]}');
-      expect(warn.mock.calls[1][0]).toContain('experiment event 3 (experiment.ended) was rejected');
+      expect(warn.mock.calls[0][0]).toContain(
+        'experiment.exposure for "TicketTriage#call/haiku_is_enough" (call_id c) was rejected: {"type":["is not a known event type"]}'
+      );
+      expect(warn.mock.calls[1][0]).toContain('experiment.ended for "TicketTriage#call/haiku_is_enough" (fingerprint 3f9a1c2b4d5e) was rejected');
     });
 
     it('warns, without throwing, when the results are unreadable', async () => {
@@ -363,6 +368,42 @@ describe('ExperimentEventService', () => {
     await service.flush();
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('names a result index past the batch by its index', async () => {
+    (global as any).fetch = jest.fn().mockResolvedValue(reply({
+      results: [{ index: 7, type: null, status: 'rejected', errors: null }]
+    }, 202));
+    const service = newService();
+
+    service.expose(exposure());
+    await service.flush();
+
+    expect(warn.mock.calls[0][0]).toContain('experiment event 7 was rejected');
+  });
+
+  it('keeps sending after a drain that found the queue already empty', async () => {
+    const fetchMock = acceptAll();
+    const service = newService();
+
+    service.expose(exposure('first'));
+    await service.flush();
+    // The setImmediate scheduled by the first expose now runs against an empty queue.
+    await new Promise((resolve) => setImmediate(resolve));
+    service.expose(exposure('second'));
+    await service.flush();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sentEvents(fetchMock, 1)[0].call_id).toBe('second');
+  });
+
+  it('keeps sending on a dry run after an empty drain, and flush still returns', async () => {
+    const service = newService({ dryRun: true, silent: true });
+    service.expose(exposure());
+    await service.flush();
+    await new Promise((resolve) => setImmediate(resolve));
+    service.expose(exposure());
+    await expect(service.flush()).resolves.toBeUndefined();
   });
 
   it('resolves flush immediately with nothing queued', async () => {

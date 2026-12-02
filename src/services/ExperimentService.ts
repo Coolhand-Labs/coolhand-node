@@ -1,6 +1,7 @@
 import {
   ExperimentDetail,
   ExperimentRevision,
+  ExperimentStatus,
   ExperimentStatusInfo,
   ExperimentSummary,
   ListExperimentsParams,
@@ -14,7 +15,11 @@ export interface ExperimentServiceConfig extends BaseServiceConfig {}
 
 // The server answers the status read with `Cache-Control: max-age=60, private`.
 const STATUS_CACHE_TTL_MS = 60_000;
-const STATUSES: readonly string[] = ['running', 'concluded', 'cancelled'];
+const STATUSES: readonly unknown[] = ['running', 'concluded', 'cancelled'] satisfies ExperimentStatus[];
+
+function isExperimentStatus(value: unknown): value is ExperimentStatus {
+  return STATUSES.includes(value);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -25,12 +30,11 @@ function nullableString(value: unknown): value is string | null {
 }
 
 function toRevision(raw: unknown): ExperimentRevision | null {
-  if (!isRecord(raw) || typeof raw.fingerprint !== 'string' || !STATUSES.includes(String(raw.status))) { return null; }
-  const trafficPercent = typeof raw.traffic_percent === 'number' ? raw.traffic_percent : null;
+  if (!isRecord(raw) || typeof raw.fingerprint !== 'string' || !isExperimentStatus(raw.status)) { return null; }
   return {
     fingerprint: raw.fingerprint,
-    status: raw.status as ExperimentRevision['status'],
-    traffic_percent: trafficPercent,
+    status: raw.status,
+    traffic_percent: typeof raw.traffic_percent === 'number' ? raw.traffic_percent : null,
     registered_at: nullableString(raw.registered_at) ? raw.registered_at : null,
     ended_at: nullableString(raw.ended_at) ? raw.ended_at : null
   };
@@ -39,17 +43,21 @@ function toRevision(raw: unknown): ExperimentRevision | null {
 // Projects either the ingest-key status body or the private-key detail body onto the status
 // fields, so a caller sees the same shape whichever key the SDK holds. `null` if it isn't one.
 function toStatusInfo(raw: unknown): ExperimentStatusInfo | null {
-  if (!isRecord(raw) || typeof raw.key !== 'string' || !STATUSES.includes(String(raw.status))) { return null; }
+  if (!isRecord(raw) || typeof raw.key !== 'string' || !isExperimentStatus(raw.status)) { return null; }
   if (typeof raw.started_at !== 'string' || typeof raw.evaluate_at !== 'string') { return null; }
-  const revisions = Array.isArray(raw.revisions) ? raw.revisions.map(toRevision) : [];
-  if (revisions.some((revision) => revision === null)) { return null; }
+  const revisions: ExperimentRevision[] = [];
+  for (const entry of Array.isArray(raw.revisions) ? raw.revisions : []) {
+    const revision = toRevision(entry);
+    if (!revision) { return null; }
+    revisions.push(revision);
+  }
   return {
     key: raw.key,
-    status: raw.status as ExperimentStatusInfo['status'],
+    status: raw.status,
     started_at: raw.started_at,
     evaluate_at: raw.evaluate_at,
     ended_at: nullableString(raw.ended_at) ? raw.ended_at : null,
-    revisions: revisions as ExperimentRevision[]
+    revisions
   };
 }
 

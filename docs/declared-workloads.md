@@ -91,8 +91,10 @@ sent as `declared.experiment`, even with no workload or template declared. See
 - `key` and `arm` together; `fingerprint` is optional. `key`: at most 255 characters, `arm`: at most
   100, each starting with a letter or digit and made of letters, digits and `_.:#/?!-`.
   `fingerprint`: 1-64 lowercase hex characters.
+  `fingerprint: null` counts as not given.
 - Unlike a bad workload or template, a missing or invalid tag never throws: all three fields are
-  dropped and one warning is logged, and the callback still runs.
+  dropped and one `console.warn` is written (whatever `silent` is, since `withContext` has no
+  `Coolhand` instance to read it from), and the callback still runs.
 - An inner block that sets `experiment` replaces the outer tag as a whole; one that doesn't (or
   sets it to `null`) inherits it, even if it declares a new workload or template. An inner block
   with an invalid tag clears the outer one, so its calls never count toward the outer arm.

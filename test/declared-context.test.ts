@@ -193,6 +193,11 @@ describe('withContext experiment tags', () => {
       .toEqual({ experiment: { key: 'exp', arm: 'champion' } });
   });
 
+  it('treats a null fingerprint as not given', () => {
+    expect(withContext({ experiment: { key: 'exp', arm: 'champion', fingerprint: null } as any }, () => getCurrentDeclared()))
+      .toEqual({ experiment: { key: 'exp', arm: 'champion' } });
+  });
+
   it('accepts the 255- and 100-character limits', () => {
     const experiment = { key: `a${'b'.repeat(254)}`, arm: `a${'b'.repeat(99)}` };
     expect(withContext({ experiment }, () => getCurrentDeclared())).toEqual({ experiment });

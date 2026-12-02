@@ -150,7 +150,7 @@ describeIngest('experiments against a live server, with the ingest key', () => {
     await events.flush();
 
     expect(warnings()).toHaveLength(1);
-    expect(warnings()[0]).toMatch(/experiment event 1 \(experiment\.exposure\) was rejected: .*unit_bucket/);
+    expect(warnings()[0]).toMatch(/^\[coolhand-node\] ⚠️ experiment\.exposure for ".*" \(call_id call-[0-9a-f]+\) was rejected: .*unit_bucket/);
     await expect(new ExperimentService(config(key)).experimentStatus(experimentKey)).resolves.toMatchObject({ key: experimentKey });
   });
 

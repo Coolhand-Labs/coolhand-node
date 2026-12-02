@@ -25,6 +25,13 @@ interface QueuedEvent {
   bytes: number;
   /** A registration or ending, which count toward the per-request cap of 50. */
   capped: boolean;
+  /** Names the event in a rejection warning, since the server only reports its index in the request. */
+  label: string;
+}
+
+function labelFor(type: ExperimentEvent['type'], event: Record<string, unknown>): string {
+  const id = type === 'experiment.exposure' ? `call_id ${String(event.call_id)}` : `fingerprint ${String(event.fingerprint)}`;
+  return `${type} for "${String(event.experiment_key)}" (${id})`;
 }
 
 function isRetryable(error: unknown): boolean {
@@ -100,7 +107,7 @@ export class ExperimentEventService extends BaseService {
         this.warn(`dropped a ${type} event: it is larger than the 10MB request limit`);
         return;
       }
-      this.queue.push({ json, bytes, capped: type !== 'experiment.exposure' });
+      this.queue.push({ json, bytes, capped: type !== 'experiment.exposure', label: labelFor(type, event as Record<string, unknown>) });
       this.scheduleDrain();
     } catch (error) {
       this.warn(`dropped a ${type} event: ${this.describeError(error)}`);
@@ -118,6 +125,9 @@ export class ExperimentEventService extends BaseService {
 
   // One batch in flight at a time; the loop picks up whatever was queued while it was sending.
   private drain(): Promise<void> {
+    // With nothing queued the async body below would finish (clearing `draining`) before `??=`
+    // stores its promise, leaving a settled promise that blocks every later drain.
+    if (!this.draining && this.queue.length === 0) { return Promise.resolve(); }
     this.draining ??= (async () => {
       try {
         while (this.queue.length > 0) {
@@ -131,8 +141,8 @@ export class ExperimentEventService extends BaseService {
   }
 
   // In queue order, skipping (and keeping for the next request) registrations and endings past the cap.
-  private takeBatch(): string[] {
-    const batch: string[] = [];
+  private takeBatch(): QueuedEvent[] {
+    const batch: QueuedEvent[] = [];
     const held: QueuedEvent[] = [];
     let bytes = BATCH_ENVELOPE_BYTES;
     let capped = 0;
@@ -147,19 +157,19 @@ export class ExperimentEventService extends BaseService {
       if (batch.length > 0 && bytes + next > MAX_BATCH_BYTES) { break; }
       bytes += next;
       if (event.capped) { capped += 1; }
-      batch.push(event.json);
+      batch.push(event);
     }
     this.queue = held.concat(this.queue.slice(i));
     if (this.queue.length < MAX_QUEUED_EVENTS) { this.warnedFull = false; }
     return batch;
   }
 
-  private async send(batch: string[]): Promise<void> {
+  private async send(batch: QueuedEvent[]): Promise<void> {
     if (this.dryRun) {
       this.log(`🚫 DRY RUN: Skipping ${batch.length} experiment event(s)`);
       return;
     }
-    const body = `{"events":[${batch.join(',')}]}`;
+    const body = `{"events":[${batch.map((event) => event.json).join(',')}]}`;
     let text: string;
     try {
       try {
@@ -174,7 +184,7 @@ export class ExperimentEventService extends BaseService {
       return;
     }
     try {
-      this.reportRejected(text);
+      this.reportRejected(text, batch);
     } catch (error) {
       this.warn(`sent ${batch.length} experiment event(s) but could not read the results: ${this.describeError(error)}`);
     }
@@ -193,11 +203,12 @@ export class ExperimentEventService extends BaseService {
     return text;
   }
 
-  private reportRejected(text: string): void {
+  private reportRejected(text: string, batch: QueuedEvent[]): void {
     const { results } = this.parseJsonObject<{ results?: ExperimentEventResult[] }>(text, 'Experiment events');
     for (const result of Array.isArray(results) ? results : []) {
       if (result?.status === 'rejected') {
-        this.warn(`experiment event ${result.index} (${result.type ?? 'unknown type'}) was rejected: ${this.mask(JSON.stringify(result.errors))}`);
+        const label = batch[result.index]?.label ?? `experiment event ${result.index}`;
+        this.warn(`${this.mask(label)} was rejected: ${this.mask(JSON.stringify(result.errors))}`);
       }
     }
   }

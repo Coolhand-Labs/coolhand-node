@@ -141,9 +141,10 @@ function experimentKeyLike(value: unknown, maxLength: number): value is string {
 function normalizeExperiment(value: unknown): DeclaredExperiment | null {
   if (isPlainObject(value)) {
     const { key, arm, fingerprint } = value;
+    const noFingerprint = fingerprint === undefined || fingerprint === null;
     if (experimentKeyLike(key, 255) && experimentKeyLike(arm, 100) &&
-        (fingerprint === undefined || (typeof fingerprint === 'string' && FINGERPRINT_RE.test(fingerprint)))) {
-      return Object.freeze(fingerprint === undefined ? { key, arm } : { key, arm, fingerprint });
+        (noFingerprint || (typeof fingerprint === 'string' && FINGERPRINT_RE.test(fingerprint)))) {
+      return Object.freeze(noFingerprint ? { key, arm } : { key, arm, fingerprint });
     }
   }
   console.warn(
