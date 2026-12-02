@@ -93,8 +93,9 @@ sent as `declared.experiment`, even with no workload or template declared. See
   `fingerprint`: 1-64 lowercase hex characters.
   `fingerprint: null` counts as not given.
 - Unlike a bad workload or template, a missing or invalid tag never throws: all three fields are
-  dropped and one `console.warn` is written (whatever `silent` is, since `withContext` has no
-  `Coolhand` instance to read it from), and the callback still runs.
+  dropped and the callback still runs. The first invalid tag in a process writes one `console.warn`
+  (whatever `silent` is, since `withContext` has no `Coolhand` instance to read it from); later ones
+  are dropped quietly.
 - An inner block that sets `experiment` replaces the outer tag as a whole; one that doesn't (or
   sets it to `null`) inherits it, even if it declares a new workload or template. An inner block
   with an invalid tag clears the outer one, so its calls never count toward the outer arm.

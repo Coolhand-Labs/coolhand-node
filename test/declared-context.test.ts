@@ -172,6 +172,11 @@ describe('withContext', () => {
 describe('withContext experiment tags', () => {
   const tag = { key: 'TicketTriage#call/haiku_is_enough', arm: 'challenger', fingerprint: '3f9a1c2b4d5e' };
 
+  // The invalid-tag warning is once per process; each test starts as a fresh process would.
+  beforeEach(() => {
+    (globalThis as any).__coolhand_node_declared_v1__.warnedInvalidExperiment = false;
+  });
+
   function declaredWithWarning(ctx: any): { declared: unknown; warn: jest.SpyInstance } {
     // setup.ts makes console.warn a shared jest.fn, so spying on it returns that mock with its old calls.
     const warn = jest.spyOn(console, 'warn').mockImplementation();
@@ -222,6 +227,12 @@ describe('withContext experiment tags', () => {
     expect(declared).toEqual({ workload: { key: 'W' } });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0][0]).toContain('experiment ignored');
+  });
+
+  it('warns only for the first invalid tag in a process', () => {
+    const { warn } = declaredWithWarning({ experiment: { key: 'exp' } });
+    withContext({ experiment: { arm: 'champion' } as any }, () => getCurrentDeclared());
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('still runs fn and returns its result when the tag is invalid', () => {

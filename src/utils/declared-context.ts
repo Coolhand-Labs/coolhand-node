@@ -15,6 +15,7 @@ interface DeclaredShared {
   store: ContextStore | null;
   snapshots: WeakMap<CoolhandCallData, DeclaredContext | null>;
   warnedUnavailable: boolean;
+  warnedInvalidExperiment: boolean;
   /** AsyncLocalStorage can never become available (no pending late import) — stop probing. */
   unavailable: boolean;
   lateImportPending: boolean;
@@ -29,7 +30,7 @@ const LATE_CTOR_KEY = '__coolhand_node_declared_als_ctor__';
 function shared(): DeclaredShared {
   const g = globalThis as Record<string, unknown>;
   if (!g[SHARED_KEY]) {
-    g[SHARED_KEY] = { store: null, snapshots: new WeakMap(), warnedUnavailable: false, unavailable: false, lateImportPending: false } satisfies DeclaredShared;
+    g[SHARED_KEY] = { store: null, snapshots: new WeakMap(), warnedUnavailable: false, warnedInvalidExperiment: false, unavailable: false, lateImportPending: false } satisfies DeclaredShared;
   }
   return g[SHARED_KEY] as DeclaredShared;
 }
@@ -136,7 +137,8 @@ function experimentKeyLike(value: unknown, maxLength: number): value is string {
 
 /**
  * The experiment tag to declare, or `null` when it is invalid. Unlike a bad workload or template, a
- * bad tag never throws: it is dropped with a warning so it can't break the caller's LLM call.
+ * bad tag never throws: it is dropped, with one warning per process, so it can't break the caller's
+ * LLM call or flood its logs when every call is wrapped.
  */
 function normalizeExperiment(value: unknown): DeclaredExperiment | null {
   if (isPlainObject(value)) {
@@ -147,10 +149,15 @@ function normalizeExperiment(value: unknown): DeclaredExperiment | null {
       return Object.freeze(noFingerprint ? { key, arm } : { key, arm, fingerprint });
     }
   }
-  console.warn(
-    '[coolhand-node] withContext: experiment ignored. It needs a `key` (at most 255 characters) and an `arm` ' +
-    '(at most 100) made of letters, digits and `_.:#/?!-`, and an optional lowercase hex `fingerprint`.'
-  );
+  const s = shared();
+  if (!s.warnedInvalidExperiment) {
+    s.warnedInvalidExperiment = true;
+    console.warn(
+      '[coolhand-node] withContext: experiment ignored. It needs a `key` (at most 255 characters) and an `arm` ' +
+      '(at most 100) made of letters, digits and `_.:#/?!-`, and an optional lowercase hex `fingerprint`. ' +
+      'Later invalid experiment tags are dropped without a warning.'
+    );
+  }
   return null;
 }
 

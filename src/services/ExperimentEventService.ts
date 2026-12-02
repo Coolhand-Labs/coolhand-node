@@ -196,15 +196,7 @@ export class ExperimentEventService extends BaseService {
   }
 
   private async post(body: string): Promise<string> {
-    const { text } = await this.fetchWithHeaders(
-      this.apiEndpoint,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
-        body
-      },
-      'Experiment events request failed'
-    );
+    const { text } = await this.sendJsonText(this.apiEndpoint, 'POST', body, 'Experiment events');
     return text;
   }
 

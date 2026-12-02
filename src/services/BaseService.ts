@@ -531,16 +531,31 @@ export abstract class BaseService {
     body: Record<string, unknown>,
     noun: string
   ): Promise<{ record: T; status: number }> {
+    const { text, status } = await this.sendJsonText(url, method, JSON.stringify(body), noun);
+    return { record: this.parseJsonObject<T>(text, noun), status };
+  }
+
+  /**
+   * {@link sendJson} for a body that is already serialized, returning the response text unparsed.
+   *
+   * @throws Error on network failure. {@link HttpError} (with `.status`) on a non-2xx response.
+   */
+  protected async sendJsonText(
+    url: string,
+    method: 'POST' | 'PUT' | 'PATCH',
+    body: string,
+    noun: string
+  ): Promise<{ text: string; status: number }> {
     const { text, status } = await this.fetchWithHeaders(
       url,
       {
         method,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
-        body: JSON.stringify(body)
+        body
       },
       `${noun} request failed`
     );
-    return { record: this.parseJsonObject<T>(text, noun), status };
+    return { text, status };
   }
 
   /**

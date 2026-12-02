@@ -88,7 +88,8 @@ export interface DeclaredTemplate {
 export interface DeclaredExperiment {
   key: string;
   arm: string;
-  fingerprint?: string;
+  /** `null` counts as not given. */
+  fingerprint?: string | null;
 }
 
 /** The identity passed to `withContext` and sent as `llm_request_log.declared`. */

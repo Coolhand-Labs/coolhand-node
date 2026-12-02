@@ -310,7 +310,25 @@ describe('ExperimentService', () => {
       expect(warn.mock.calls[0][0]).not.toContain('private-key-123');
     });
 
-    it('caches every outcome per key for 60 seconds, and shares a request in flight', async () => {
+    it('keeps a failure for only 5 seconds', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-02T00:00:00Z') });
+      const fetchMock = jest.fn()
+        .mockResolvedValueOnce(response('down', { status: 503 }))
+        .mockResolvedValueOnce(response(STATUS));
+      (global as any).fetch = fetchMock;
+      const service = newService();
+
+      await expect(service.experimentStatus(STATUS.key)).resolves.toBeNull();
+      jest.setSystemTime(new Date('2026-12-02T00:00:04Z'));
+      await expect(service.experimentStatus(STATUS.key)).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      jest.setSystemTime(new Date('2026-12-02T00:00:05Z'));
+      await expect(service.experimentStatus(STATUS.key)).resolves.toEqual(STATUS);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('caches an answer or a 404 per key for 60 seconds, and shares a request in flight', async () => {
       jest.useFakeTimers({ now: new Date('2026-12-02T00:00:00Z') });
       const fetchMock = jest.fn()
         .mockResolvedValueOnce(response(STATUS))

@@ -13,8 +13,16 @@ import { BaseService, BaseServiceConfig, HttpError } from './BaseService.js';
 
 export interface ExperimentServiceConfig extends BaseServiceConfig {}
 
+interface StatusCacheEntry {
+  expiresAt: number;
+  status?: Promise<ExperimentStatusInfo | null>;
+}
+
 // The server answers the status read with `Cache-Control: max-age=60, private`.
 const STATUS_CACHE_TTL_MS = 60_000;
+// A timeout or server error is kept only briefly: long enough to spare a struggling API a request per
+// caller, short enough that a blip doesn't hold everyone on the champion for a minute.
+const FAILED_STATUS_CACHE_TTL_MS = 5_000;
 // Callers wait on the status read before an assignment, so a hung API must cost them seconds, not
 // the SDK-wide 30s request timeout; on a timeout they fall back to the champion.
 const STATUS_TIMEOUT_MS = 5_000;
@@ -70,7 +78,7 @@ function toStatusInfo(raw: unknown): ExperimentStatusInfo | null {
  * {@link experimentStatus}, which works with the ingest key and never throws.
  */
 export class ExperimentService extends BaseService {
-  private statusCache = new Map<string, { expiresAt: number; status: Promise<ExperimentStatusInfo | null> }>();
+  private statusCache = new Map<string, StatusCacheEntry>();
 
   constructor(config: ExperimentServiceConfig) {
     super(config, '/api/v2/experiments');
@@ -172,9 +180,9 @@ export class ExperimentService extends BaseService {
    * Whether an experiment, and each of its fingerprints, should still run. Works with the ingest
    * key (which only reads experiments Squishling reported) as well as the private key.
    *
-   * Every outcome, including `null`, is cached per key for 60 seconds, and concurrent calls for one
-   * key share a request, so a caller can ask before every assignment. The request gives up after 5
-   * seconds (or `requestTimeoutMs`, if lower).
+   * Each answer, a 404 included, is cached per key for 60 seconds (a failure for 5), and concurrent
+   * calls for one key share a request, so a caller can ask before every assignment. The request
+   * gives up after 5 seconds (or `requestTimeoutMs`, if lower).
    *
    * @returns The status, or `null` for an unknown key, any error or a timeout (callers fall back to
    *   the champion). Never rejects.
@@ -182,30 +190,38 @@ export class ExperimentService extends BaseService {
   public experimentStatus(key: string): Promise<ExperimentStatusInfo | null> {
     const now = Date.now();
     const cached = this.statusCache.get(key);
-    if (cached && cached.expiresAt > now) { return cached.status; }
+    if (cached?.status && cached.expiresAt > now) { return cached.status; }
 
-    const status = this.fetchStatus(key);
     for (const [cachedKey, entry] of this.statusCache) {
       if (entry.expiresAt <= now) { this.statusCache.delete(cachedKey); }
     }
-    this.statusCache.set(key, { expiresAt: now + STATUS_CACHE_TTL_MS, status });
+    const entry: StatusCacheEntry = { expiresAt: now + STATUS_CACHE_TTL_MS };
+    const status = this.fetchStatus(key, entry);
+    entry.status = status;
+    this.statusCache.set(key, entry);
     return status;
   }
 
-  private async fetchStatus(key: string): Promise<ExperimentStatusInfo | null> {
+  private async fetchStatus(key: string, entry: StatusCacheEntry): Promise<ExperimentStatusInfo | null> {
+    const failed = (): null => {
+      entry.expiresAt = Math.min(entry.expiresAt, Date.now() + FAILED_STATUS_CACHE_TTL_MS);
+      return null;
+    };
     try {
       const body = await this.getJson<unknown>(this.buildByKeyUrl(key, 'experimentStatus'), 'Experiment', {
         timeoutMs: Math.min(this.requestTimeoutMs, STATUS_TIMEOUT_MS)
       });
       const status = toStatusInfo(body);
-      if (!status) { this.warn(`experimentStatus("${key}"): unexpected response shape`); }
+      if (!status) {
+        this.warn(`experimentStatus("${key}"): unexpected response shape`);
+        return failed();
+      }
       return status;
     } catch (error) {
       // A 404 is the normal answer for an experiment the server doesn't know (yet).
-      if (!(error instanceof HttpError && error.status === 404)) {
-        this.warn(`experimentStatus("${key}") failed: ${this.describeError(error)}`);
-      }
-      return null;
+      if (error instanceof HttpError && error.status === 404) { return null; }
+      this.warn(`experimentStatus("${key}") failed: ${this.describeError(error)}`);
+      return failed();
     }
   }
 }
