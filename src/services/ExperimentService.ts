@@ -15,6 +15,9 @@ export interface ExperimentServiceConfig extends BaseServiceConfig {}
 
 // The server answers the status read with `Cache-Control: max-age=60, private`.
 const STATUS_CACHE_TTL_MS = 60_000;
+// Callers wait on the status read before an assignment, so a hung API must cost them seconds, not
+// the SDK-wide 30s request timeout; on a timeout they fall back to the champion.
+const STATUS_TIMEOUT_MS = 5_000;
 const STATUSES: readonly unknown[] = ['running', 'concluded', 'cancelled'] satisfies ExperimentStatus[];
 
 function isExperimentStatus(value: unknown): value is ExperimentStatus {
@@ -170,7 +173,8 @@ export class ExperimentService extends BaseService {
    * key (which only reads experiments Squishling reported) as well as the private key.
    *
    * Every outcome, including `null`, is cached per key for 60 seconds, and concurrent calls for one
-   * key share a request, so a caller can ask before every assignment.
+   * key share a request, so a caller can ask before every assignment. The request gives up after 5
+   * seconds (or `requestTimeoutMs`, if lower).
    *
    * @returns The status, or `null` for an unknown key, any error or a timeout (callers fall back to
    *   the champion). Never rejects.
@@ -190,7 +194,9 @@ export class ExperimentService extends BaseService {
 
   private async fetchStatus(key: string): Promise<ExperimentStatusInfo | null> {
     try {
-      const body = await this.getJson<unknown>(this.buildByKeyUrl(key, 'experimentStatus'), 'Experiment');
+      const body = await this.getJson<unknown>(this.buildByKeyUrl(key, 'experimentStatus'), 'Experiment', {
+        timeoutMs: Math.min(this.requestTimeoutMs, STATUS_TIMEOUT_MS)
+      });
       const status = toStatusInfo(body);
       if (!status) { this.warn(`experimentStatus("${key}"): unexpected response shape`); }
       return status;

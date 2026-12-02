@@ -66,11 +66,14 @@ const ended: ExperimentEndedEvent = {
 };
 
 let warn: jest.SpyInstance;
+let error: jest.SpyInstance;
 
 beforeEach(() => {
-  // setup.ts makes console.warn a shared jest.fn, so spying on it returns that mock with its old calls.
+  // setup.ts makes console.warn/error shared jest.fns, so spying on them returns those mocks with their old calls.
   warn = jest.spyOn(console, 'warn').mockImplementation();
   warn.mockClear();
+  error = jest.spyOn(console, 'error').mockImplementation();
+  error.mockClear();
 });
 
 afterEach(() => {
@@ -285,17 +288,18 @@ describe('ExperimentEventService', () => {
       }
     });
 
-    it('drops the batch with a warning when the retry fails too', async () => {
+    it('drops the batch with an error, even when silent, when the retry fails too', async () => {
       const fetchMock = jest.fn().mockResolvedValue(reply('down', 502));
       (global as any).fetch = fetchMock;
-      const service = newService();
+      const service = newService({ silent: true });
 
       service.expose(exposure());
       await service.flush();
 
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(warn.mock.calls[0][0]).toContain('dropped 1 experiment event(s)');
-      expect(warn.mock.calls[0][0]).toContain('502');
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(error.mock.calls[0][0]).toContain('Dropped 1 experiment event(s)');
+      expect(error.mock.calls[0][1]).toContain('502');
     });
 
     it.each([400, 401, 413, 422])('does not retry a %i', async (status) => {
@@ -307,7 +311,7 @@ describe('ExperimentEventService', () => {
       await service.flush();
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain(`(${status})`);
+      expect(error.mock.calls[0][1]).toContain(`(${status})`);
     });
   });
 

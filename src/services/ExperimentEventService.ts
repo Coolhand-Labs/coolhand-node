@@ -48,7 +48,8 @@ function isRetryable(error: unknown): boolean {
  * registrations and endings; the rest wait for the next request). A network error, `429` or
  * `5xx` is retried once after a second (the server dedupes, so a resent batch is safe); any other
  * failure, a full queue and every rejected event are logged, never thrown. Pending events keep the
- * process alive until they are sent; call {@link flush} before an explicit `process.exit()`.
+ * process alive until they are sent; call {@link flush} before an explicit `process.exit()`. While
+ * Coolhand is unreachable that can take two request timeouts per batch of 500.
  */
 export class ExperimentEventService extends BaseService {
   private queue: QueuedEvent[] = [];
@@ -78,7 +79,10 @@ export class ExperimentEventService extends BaseService {
     this.enqueue('experiment.ended', event);
   }
 
-  /** Send every queued event now and wait for all sends to finish. Never rejects. */
+  /**
+   * Send every queued event now and wait until the queue is empty, including events queued while it
+   * runs. Never rejects.
+   */
   public async flush(): Promise<void> {
     while (this.queue.length > 0 || this.draining) {
       await this.drain();
@@ -180,7 +184,8 @@ export class ExperimentEventService extends BaseService {
         text = await this.post(body);
       }
     } catch (error) {
-      this.warn(`dropped ${batch.length} experiment event(s): ${this.describeError(error)}`);
+      // Like a failed log submission (`sendRequest`), reported whatever `silent` is.
+      console.error(`❌ Dropped ${batch.length} experiment event(s):`, this.describeError(error));
       return;
     }
     try {

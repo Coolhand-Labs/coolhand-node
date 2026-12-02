@@ -431,7 +431,7 @@ export abstract class BaseService {
     }
 
     try {
-      return await fetch(url, { signal: timeoutSignal(this.requestTimeoutMs), ...init, redirect: 'error' });
+      return await fetch(url, { ...init, signal: init.signal ?? timeoutSignal(this.requestTimeoutMs), redirect: 'error' });
     } catch (err) {
       throw this.scrubbedError(errorPrefix, err);
     }
@@ -463,8 +463,8 @@ export abstract class BaseService {
    * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
    *   non-2xx response.
    */
-  protected async getJson<T>(url: string, noun: string): Promise<T> {
-    const { body } = await this.getJsonWithHeaders<T>(url, noun);
+  protected async getJson<T>(url: string, noun: string, options: { timeoutMs?: number } = {}): Promise<T> {
+    const { body } = await this.getJsonWithHeaders<T>(url, noun, options);
     return body;
   }
 
@@ -474,13 +474,22 @@ export abstract class BaseService {
    * rather than the response body. Sends no `X-API-Key` header when the service has no key
    * (only `HelpCenterDocsService`, whose reads are open, can be constructed without one).
    *
+   * @param options.timeoutMs Overrides `requestTimeoutMs` for this one request.
    * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
    *   non-2xx response.
    */
-  protected async getJsonWithHeaders<T>(url: string, noun: string): Promise<{ body: T; headers: Headers }> {
+  protected async getJsonWithHeaders<T>(
+    url: string,
+    noun: string,
+    options: { timeoutMs?: number } = {}
+  ): Promise<{ body: T; headers: Headers }> {
     const { text, headers } = await this.fetchWithHeaders(
       url,
-      { method: 'GET', headers: { Accept: 'application/json', ...(this.apiKey ? { 'X-API-Key': this.apiKey } : {}) } },
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', ...(this.apiKey ? { 'X-API-Key': this.apiKey } : {}) },
+        ...(options.timeoutMs !== undefined && { signal: timeoutSignal(options.timeoutMs) })
+      },
       `${noun} request failed`
     );
 

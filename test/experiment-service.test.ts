@@ -279,6 +279,21 @@ describe('ExperimentService', () => {
       expect(warn).toHaveBeenCalledTimes(3);
     });
 
+    it('gives up after 5 seconds, or requestTimeoutMs if lower', async () => {
+      const timeout = jest.spyOn(AbortSignal, 'timeout');
+      mockFetch(response(STATUS), response(STATUS));
+
+      await newService().experimentStatus('a');
+      await newService({ requestTimeoutMs: 1_000 }).experimentStatus('a');
+
+      expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([5_000, 1_000]);
+    });
+
+    it('resolves to null when the request times out', async () => {
+      (global as any).fetch = jest.fn().mockRejectedValue(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+      await expect(newService().experimentStatus('slow')).resolves.toBeNull();
+    });
+
     it('resolves to null for an unusable key without sending', async () => {
       const fetchMock = mockFetch();
       await expect(newService().experimentStatus('')).resolves.toBeNull();

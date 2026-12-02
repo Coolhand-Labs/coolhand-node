@@ -72,14 +72,19 @@ await coolhand.flush(); // before process.exit(), or in a shutdown handler
   limit. One request is in flight at a time.
 - A network error, `429` or `5xx` is retried once after a second. The server dedupes exposures and
   endings and upserts registrations, so a resent batch is safe. Any other failure drops the batch
-  with a warning.
+  and is written to `console.error` (whatever `silent` is, like a failed log submission).
 - The server answers with one result per event; each `rejected` one is logged with its index and
   errors. The rest of the batch is unaffected.
 - At most 10,000 events are held; past that, new ones are dropped with a warning.
 - Pending events keep the process alive until they are sent, so a script that simply ends still
-  sends them. `process.exit()` does not wait: call `await coolhand.flush()` first.
+  sends them. `process.exit()` does not wait: call `await coolhand.flush()` first. `flush()`
+  resolves once the queue is empty, including events queued while it runs.
+- While Coolhand is unreachable, each batch can take two request timeouts (`requestTimeoutMs`,
+  30 seconds by default) before it is dropped, and batches go one at a time, so a large backlog
+  can hold a process open for minutes. Lower `requestTimeoutMs`, or race `flush()` against your own
+  deadline, if that matters.
 
-Warnings go to `console.warn` unless `silent` (the default). The event fields are in the API
+Rejected events, dropped events and a full queue go to `console.warn` unless `silent` (the default). The event fields are in the API
 reference (`Report Experiment Events`) and in the `ExperimentRegisteredEvent`,
 `ExperimentExposureEvent` and `ExperimentEndedEvent` types.
 
@@ -94,8 +99,9 @@ if (status?.status !== 'running') { /* use the champion */ }
 started_at, evaluate_at, ended_at, revisions }`, where each revision (one per fingerprint) has its own
 `status`. It works with either key; with the ingest key the server answers only for experiments
 Squishling reported. It resolves to `null` for an unknown key, any error or a timeout, and never
-rejects. Each answer (`null` included) is cached per key for 60 seconds, the server's
-`Cache-Control: max-age`, and concurrent calls for one key share a request.
+rejects. It gives up after 5 seconds (or `requestTimeoutMs`, if lower). Each answer (`null`
+included) is cached per key for 60 seconds, the server's `Cache-Control: max-age`, and concurrent
+calls for one key share a request.
 
 ## Experiment tags on captured logs
 

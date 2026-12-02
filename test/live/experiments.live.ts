@@ -188,15 +188,16 @@ describeIngest('experiments against a live server, with the ingest key', () => {
 });
 
 describe('experiments against a live server, authentication', () => {
-  it('drops a batch the server refuses with 401, warning instead of throwing', async () => {
-    const { warnings } = captureWarnings();
+  it('drops a batch the server refuses with 401, logging an error instead of throwing', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation();
+    error.mockClear();
     const events = new ExperimentEventService(config('ch_pub_definitely_not_a_real_key'));
 
     events.expose(exposure(freshKey(), 'abc123'));
     await expect(events.flush()).resolves.toBeUndefined();
 
-    expect(warnings()).toHaveLength(1);
-    expect(warnings()[0]).toContain('(401)');
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(String(error.mock.calls[0][1])).toContain('(401)');
   });
 
   it('resolves experimentStatus to null for an invalid key', async () => {
