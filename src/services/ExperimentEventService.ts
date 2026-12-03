@@ -18,6 +18,9 @@ export const MAX_QUEUED_EVENTS = 10_000;
 // The server refuses an ingest-key body over 10MB with a 413; stay a little under it.
 const MAX_BATCH_BYTES = 10 * 1024 * 1024 - 1024;
 const BATCH_ENVELOPE_BYTES = '{"events":[]}'.length;
+// The server rejects an event over 128KB as JSON. It measures its own re-encoding, which escapes
+// `<`, `>` and `&`, so an event just under this can still come back rejected.
+const MAX_EVENT_BYTES = 128 * 1024;
 const DEFAULT_RETRY_DELAY_MS = 1_000;
 const utf8 = new TextEncoder();
 
@@ -106,10 +109,15 @@ export class ExperimentEventService extends BaseService {
       }
       // Serialized now, so a later mutation by the caller can't change what is sent and one
       // unserializable event can't sink the whole batch it would have joined.
-      const json = JSON.stringify(event);
+      // A `toJSON` can return undefined, which would splice `undefined` into the batch body.
+      const json: string | undefined = JSON.stringify(event);
+      if (typeof json !== 'string') {
+        this.warn(`dropped a ${type} event: it did not serialize to JSON`);
+        return;
+      }
       const bytes = utf8.encode(json).length;
-      if (bytes + BATCH_ENVELOPE_BYTES > MAX_BATCH_BYTES) {
-        this.warn(`dropped a ${type} event: it is larger than the 10MB request limit`);
+      if (bytes > MAX_EVENT_BYTES) {
+        this.warn(`dropped a ${type} event: it is larger than the 128KB per-event limit`);
         return;
       }
       this.queue.push({ json, bytes, capped: type !== 'experiment.exposure', label: labelFor(type, event as Record<string, unknown>) });

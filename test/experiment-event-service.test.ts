@@ -156,12 +156,26 @@ describe('ExperimentEventService', () => {
     expect(batches[1].map((e) => e.fingerprint)).toEqual(Array.from({ length: 20 }, (_, i) => `b${i + 10}`));
   });
 
+  it('drops an event that does not serialize to JSON without sinking its batch', async () => {
+    const fetchMock = acceptAll();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const service = newService();
+
+    service.expose({ ...exposure('bad'), toJSON: () => undefined } as unknown as ExperimentExposureEvent);
+    service.expose(exposure('good'));
+    await service.flush();
+
+    expect(sentEvents(fetchMock).map((e) => e.call_id)).toEqual(['good']);
+    expect(warn.mock.calls[0][0]).toContain('did not serialize to JSON');
+    warn.mockRestore();
+  });
+
   it('keeps each request under the 10MB body limit', async () => {
     const fetchMock = acceptAll();
     const service = newService();
-    const facts = { blob: 'x'.repeat(3 * 1024 * 1024) };
+    const facts = { blob: 'x'.repeat(100 * 1024) };
 
-    for (let i = 0; i < 4; i += 1) { service.expose({ ...exposure(`call-${i}`), facts }); }
+    for (let i = 0; i < 120; i += 1) { service.expose({ ...exposure(`call-${i}`), facts }); }
     await service.flush();
 
     expect(fetchMock.mock.calls).toHaveLength(2);
@@ -170,16 +184,16 @@ describe('ExperimentEventService', () => {
     }
   });
 
-  it('drops, with a warning, an event that alone is over the body limit', async () => {
+  it('drops, with a warning, an event over the 128KB per-event limit', async () => {
     const fetchMock = acceptAll();
     const service = newService();
 
-    service.expose({ ...exposure(), facts: { blob: 'x'.repeat(10 * 1024 * 1024) } });
+    service.expose({ ...exposure(), facts: { blob: 'x'.repeat(128 * 1024) } });
     service.expose(exposure('call-2'));
     await service.flush();
 
     expect(sentEvents(fetchMock).map((e) => e.call_id)).toEqual(['call-2']);
-    expect(warn.mock.calls[0][0]).toContain('larger than the 10MB request limit');
+    expect(warn.mock.calls[0][0]).toContain('larger than the 128KB per-event limit');
   });
 
   it('sends what was queued, not what the caller changed afterwards', async () => {

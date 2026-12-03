@@ -41,7 +41,7 @@ if (experiment) { // null on a dry run
 |---|---|---|
 | `listExperiments(params?)` | `GET /api/v2/experiments` | Filters: `status`, `origin`, `kind`, `workloadId`, `page`, `per` (max 100). Returns `{ experiments, pagination }`, pagination read from the `X-*` headers. |
 | `getExperiment(id)` | `GET /api/v2/experiments/{id}` | Adds `result` (the last evaluation) and `revisions`. |
-| `getExperimentByKey(key)` | `GET /api/v2/experiments/by_key/{key}` | Each `/`-separated part of the key is URL-encoded on its own (`a#b/c` → `a%23b/c`). A key with an empty, `.` or `..` part (`a/`, `a//b`, `a/../b`) can't be put in that path, so it is refused before sending. |
+| `getExperimentByKey(key)` | `GET /api/v2/experiments/by_key/{key}` | With the ingest key the server returns only the status fields, and only for experiments Squishling reported; use `experimentStatus(key)` for that. Each `/`-separated part of the key is URL-encoded on its own (`a#b/c` → `a%23b/c`). A key with an empty, `.` or `..` part (`a/`, `a//b`, `a/../b`) can't be put in that path, so it is refused before sending. |
 | `registerExperiment(params)` | `POST /api/v2/experiments` | 2-10 `arms`, exactly one `champion`. `Date`s are sent as ISO 8601. |
 | `updateExperiment(id, params)` | `PATCH /api/v2/experiments/{id}` | `name`, `hypothesis`, `primary_metric`, `evaluate_at`, or `status: 'concluded' \| 'cancelled'`. An ended test can't be reopened. |
 
@@ -71,12 +71,13 @@ await coolhand.flush(); // before process.exit(), or in a shutdown handler
   The event's `type` must match the method, or the event is dropped with a warning.
 - Events queued in one turn of the event loop are sent together: up to 500 per request, at most 50
   of them registrations and endings (the rest wait for the next request), and under the 10MB body
-  limit. One request is in flight at a time.
+  limit. One request is in flight at a time. An event over the server's 128KB per-event limit is
+  dropped with a warning instead of being sent.
 - A network error, `429` or `5xx` is retried once after a second. The server dedupes exposures and
   endings and upserts registrations, so a resent batch is safe. Any other failure drops the batch
   and is written to `console.error` (whatever `silent` is, like a failed log submission).
-- The server answers with one result per event; each `rejected` one is logged with its index and
-  errors. The rest of the batch is unaffected.
+- The server answers with one result per event; each `rejected` one is logged with its type, key,
+  `call_id` or fingerprint, and errors. The rest of the batch is unaffected.
 - At most 10,000 events are held; past that, new ones are dropped with a warning.
 - Pending events keep the process alive until they are sent, so a script that simply ends still
   sends them. `process.exit()` does not wait: call `await coolhand.flush()` first (it waits for

@@ -587,8 +587,8 @@ export class Coolhand {
   }
 
   /**
-   * One experiment by the key it was registered with. Requires the **private** API key; with the
-   * ingest key use {@link experimentStatus}.
+   * One experiment by the key it was registered with, with the **private** API key. With the
+   * ingest key the server returns only the status fields; use {@link experimentStatus} for that.
    *
    * @throws Error if `key` is blank or has an empty/`.`/`..` segment, or on network failure. A
    *   non-2xx response throws an {@link HttpError} (`404` for an unknown key).
@@ -613,8 +613,8 @@ export class Coolhand {
    * Change an experiment, or end it with `status: 'concluded' | 'cancelled'`. Requires the
    * **private** API key. Resolves to `null` on a dry run.
    *
-   * @throws Error if `id` is blank, or on network failure. A non-2xx response throws an
-   *   {@link HttpError} (`422` for reopening an ended test, `404` for an unknown id).
+   * @throws Error if `id` is blank or `params` sets no field, or on network failure. A non-2xx
+   *   response throws an {@link HttpError} (`422` for reopening an ended test, `404` for an unknown id).
    */
   public async updateExperiment(id: string, params: UpdateExperimentParams): Promise<ExperimentDetail | null> {
     return this.experimentService.updateExperiment(id, params);

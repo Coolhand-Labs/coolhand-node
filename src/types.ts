@@ -1243,7 +1243,8 @@ export interface ExperimentStatusInfo {
   started_at: string;
   evaluate_at: string;
   ended_at: string | null;
-  revisions: ExperimentRevision[];
+  /** Frozen, like the object itself: the cached answer is shared by every caller. */
+  readonly revisions: readonly ExperimentRevision[];
 }
 
 /** Filters for `ExperimentService#listExperiments`. An unknown enum value is a `422`. */

@@ -43,13 +43,13 @@ function nullableString(value: unknown): value is string | null {
 
 function toRevision(raw: unknown): ExperimentRevision | null {
   if (!isRecord(raw) || typeof raw.fingerprint !== 'string' || !isExperimentStatus(raw.status)) { return null; }
-  return {
+  return Object.freeze({
     fingerprint: raw.fingerprint,
     status: raw.status,
     traffic_percent: typeof raw.traffic_percent === 'number' ? raw.traffic_percent : null,
     registered_at: nullableString(raw.registered_at) ? raw.registered_at : null,
     ended_at: nullableString(raw.ended_at) ? raw.ended_at : null
-  };
+  });
 }
 
 // Projects either the ingest-key status body or the private-key detail body onto the status
@@ -63,14 +63,15 @@ function toStatusInfo(raw: unknown): ExperimentStatusInfo | null {
     if (!revision) { return null; }
     revisions.push(revision);
   }
-  return {
+  // Frozen: the cached promise hands this same object to every caller for up to a minute.
+  return Object.freeze({
     key: raw.key,
     status: raw.status,
     started_at: raw.started_at,
     evaluate_at: raw.evaluate_at,
     ended_at: nullableString(raw.ended_at) ? raw.ended_at : null,
-    revisions
-  };
+    revisions: Object.freeze(revisions)
+  });
 }
 
 /**
@@ -159,12 +160,17 @@ export class ExperimentService extends BaseService {
    * setting `status` to `concluded` or `cancelled`. Only the fields given are sent.
    *
    * @returns The updated experiment (detail view), or `null` on a dry run (nothing is sent).
-   * @throws Error if `id` is blank or a bare dot-segment, on network failure, a non-JSON body or an
-   *   invalid `Date`. {@link HttpError} with `status` on a non-2xx response: `422` for reopening a
+   * @throws Error if `id` is blank or a bare dot-segment or `params` sets no field (before any
+   *   request), on network failure, a non-JSON body or an invalid `Date`. {@link HttpError} with
+   *   `status` on a non-2xx response: `422` for reopening a
    *   concluded or cancelled test or an invalid field, `404` for an unknown id.
    */
   public async updateExperiment(id: string, params: UpdateExperimentParams): Promise<ExperimentDetail | null> {
     const url = this.buildResourceUrl(id, 'updateExperiment: id must be a non-empty string');
+    // The server answers an empty `experiment` object with a 400, not a 422 naming a field.
+    if (!Object.values(params).some((value) => value !== undefined)) {
+      throw new Error('updateExperiment: params must set at least one field');
+    }
     const experiment: Record<string, unknown> = { ...params };
     if (params.evaluate_at !== undefined) {
       experiment.evaluate_at = this.toTimestampParam(params.evaluate_at, 'evaluate_at');

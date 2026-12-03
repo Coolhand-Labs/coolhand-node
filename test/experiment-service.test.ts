@@ -232,6 +232,13 @@ describe('ExperimentService', () => {
       await expect(newService({ dryRun: true }).updateExperiment(' ', {})).rejects.toThrow('updateExperiment: id');
     });
 
+    it('rejects params that set no field before sending, even on a dry run', async () => {
+      const fetchMock = mockFetch();
+      await expect(newService({ dryRun: true }).updateExperiment('x', {})).rejects.toThrow('at least one field');
+      await expect(newService().updateExperiment('x', { name: undefined })).rejects.toThrow('at least one field');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('resolves to null on a dry run without sending', async () => {
       const fetchMock = mockFetch();
       await expect(newService({ dryRun: true }).updateExperiment('x', { name: 'n' })).resolves.toBeNull();
@@ -248,6 +255,15 @@ describe('ExperimentService', () => {
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe('https://coolhandlabs.com/api/v2/experiments/by_key/TicketTriage%23call/haiku_is_enough');
       expect(init.headers['X-API-Key']).toBe('public-key');
+    });
+
+    it('freezes the shared cached answer so one caller cannot change it for the others', async () => {
+      mockFetch(response(STATUS));
+      const status = await newService().experimentStatus(STATUS.key);
+
+      expect(Object.isFrozen(status)).toBe(true);
+      expect(Object.isFrozen(status?.revisions)).toBe(true);
+      expect(Object.isFrozen(status?.revisions[0])).toBe(true);
     });
 
     it('projects a private-key detail body onto the same status fields', async () => {
