@@ -169,7 +169,7 @@ export class ExperimentService extends BaseService {
   public async updateExperiment(id: string, params: UpdateExperimentParams): Promise<ExperimentDetail | null> {
     const url = this.buildResourceUrl(id, 'updateExperiment: id must be a non-empty string');
     // The server answers an empty `experiment` object with a 400, not a 422 naming a field.
-    if (!Object.values(params).some((value) => value !== undefined)) {
+    if (typeof params !== 'object' || params === null || !Object.values(params).some((value) => value !== undefined)) {
       throw new Error('updateExperiment: params must set at least one field');
     }
     const experiment: Record<string, unknown> = { ...params };

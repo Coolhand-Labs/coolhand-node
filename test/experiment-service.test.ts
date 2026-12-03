@@ -1,5 +1,5 @@
 import { ExperimentService, ExperimentServiceConfig } from '../src/services/ExperimentService';
-import { ExperimentDetail, ExperimentStatusInfo } from '../src/types';
+import { ExperimentDetail, ExperimentStatusInfo, UpdateExperimentParams } from '../src/types';
 
 const originalFetch = (global as any).fetch;
 
@@ -236,6 +236,8 @@ describe('ExperimentService', () => {
       const fetchMock = mockFetch();
       await expect(newService({ dryRun: true }).updateExperiment('x', {})).rejects.toThrow('at least one field');
       await expect(newService().updateExperiment('x', { name: undefined })).rejects.toThrow('at least one field');
+      await expect(newService().updateExperiment('x', undefined as unknown as UpdateExperimentParams))
+        .rejects.toThrow('at least one field');
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
