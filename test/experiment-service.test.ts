@@ -373,5 +373,23 @@ describe('ExperimentService', () => {
       await expect(service.experimentStatus(STATUS.key)).resolves.toMatchObject({ status: 'concluded' });
       expect(fetchMock).toHaveBeenCalledTimes(4);
     });
+
+    it('drops the cached answer for a key this service updates or registers', async () => {
+      const fetchMock = mockFetch(
+        response(STATUS),
+        response(buildDetail({ status: 'concluded' })),
+        response(buildDetail({ status: 'concluded' })),
+        response(buildDetail(), { status: 201 }),
+        response(STATUS)
+      );
+      const service = newService();
+
+      await expect(service.experimentStatus(STATUS.key)).resolves.toMatchObject({ status: 'running' });
+      await service.updateExperiment('xwjm0lgsdmy4', { status: 'concluded' });
+      await expect(service.experimentStatus(STATUS.key)).resolves.toMatchObject({ status: 'concluded' });
+      await service.registerExperiment({ key: STATUS.key, name: 'n', evaluate_at: '2026-12-21T00:00:00Z', arms: [] });
+      await expect(service.experimentStatus(STATUS.key)).resolves.toMatchObject({ status: 'running' });
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    });
   });
 });

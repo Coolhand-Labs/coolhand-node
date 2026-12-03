@@ -152,6 +152,7 @@ export class ExperimentService extends BaseService {
       return null;
     }
     const { record } = await this.sendJson<ExperimentDetail>(this.apiEndpoint, 'POST', { experiment }, 'Experiment');
+    this.forgetStatus(record);
     return record;
   }
 
@@ -180,7 +181,13 @@ export class ExperimentService extends BaseService {
       return null;
     }
     const { record } = await this.sendJson<ExperimentDetail>(url.toString(), 'PATCH', { experiment }, 'Experiment');
+    this.forgetStatus(record);
     return record;
+  }
+
+  // A write from this process must not be answered from a status read cached before it.
+  private forgetStatus(record: ExperimentDetail): void {
+    if (typeof record.key === 'string') { this.statusCache.delete(record.key); }
   }
 
   /**
@@ -192,7 +199,8 @@ export class ExperimentService extends BaseService {
    * gives up after 5 seconds (or `requestTimeoutMs`, if lower).
    *
    * @returns The status, or `null` for an unknown key, any error or a timeout (callers fall back to
-   *   the champion). Never rejects.
+   *   the champion). Never rejects. Always `null`, without a request, for a key the by_key path
+   *   can't carry (an empty, `.` or `..` part, or a leading/trailing `/`), even one the server accepts.
    */
   public experimentStatus(key: string): Promise<ExperimentStatusInfo | null> {
     const now = Date.now();

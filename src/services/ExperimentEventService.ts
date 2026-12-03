@@ -149,6 +149,10 @@ export class ExperimentEventService extends BaseService {
         while (this.queue.length > 0) {
           await this.send(this.takeBatch());
         }
+      } catch (error) {
+        // send() handles its own failures; this keeps anything else from becoming an unhandled
+        // rejection out of the scheduled drain, or a rejection out of flush().
+        this.warn(`experiment event delivery stopped: ${this.describeError(error)}`);
       } finally {
         this.draining = null;
       }

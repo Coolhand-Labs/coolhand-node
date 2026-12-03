@@ -107,7 +107,10 @@ started_at, evaluate_at, ended_at, revisions }`, where each revision (one per fi
 Squishling reported. It resolves to `null` for an unknown key, any error or a timeout, and never
 rejects. It gives up after 5 seconds (or `requestTimeoutMs`, if lower). Each answer is cached per
 key for 60 seconds (the server's `Cache-Control: max-age`); a 404, timeout or other failure for 5
-seconds. Concurrent calls for one key share a request.
+seconds. Concurrent calls for one key share a request. `registerExperiment` and `updateExperiment`
+drop the cached answer for the key they wrote. A key with an empty, `.` or `..` part (`a/`, `a//b`,
+`a/../b`) can't be put in the by_key path, so `experimentStatus` always resolves to `null` for it
+without asking; keep Squishling experiment keys free of those.
 
 ## Experiment tags on captured logs
 

@@ -279,6 +279,15 @@ describe('ExperimentEventService', () => {
       service.expose(exposure());
       await expect(service.flush()).resolves.toBeUndefined();
     });
+
+    it('resolves flush and warns when delivery throws unexpectedly', async () => {
+      const service = newService();
+      jest.spyOn(service as any, 'send').mockRejectedValue(new Error('unexpected'));
+      service.expose(exposure());
+
+      await expect(service.flush()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('experiment event delivery stopped: unexpected'));
+    });
   });
 
   describe('retries', () => {
