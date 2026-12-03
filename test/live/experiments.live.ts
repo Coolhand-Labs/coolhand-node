@@ -231,9 +231,16 @@ describePrivate('experiments against a live server, with the private key', () =>
     expect(registered).toMatchObject({ key: experimentKey, origin: 'api', status: 'running' });
     if (!registered) { throw new Error('registerExperiment returned null outside a dry run'); }
     const { id } = registered;
-    await expect(service.getExperiment(id)).resolves.toMatchObject({ id, key: experimentKey });
-    await expect(service.getExperimentByKey(experimentKey)).resolves.toMatchObject({ id });
-    await expect(service.updateExperiment(id, { status: 'cancelled' })).resolves.toMatchObject({ status: 'cancelled' });
-    await expect(service.updateExperiment(id, { status: 'concluded' })).rejects.toMatchObject({ status: 422 });
+    let cancelled = false;
+    try {
+      await expect(service.getExperiment(id)).resolves.toMatchObject({ id, key: experimentKey });
+      await expect(service.getExperimentByKey(experimentKey)).resolves.toMatchObject({ id });
+      await expect(service.updateExperiment(id, { status: 'cancelled' })).resolves.toMatchObject({ status: 'cancelled' });
+      cancelled = true;
+      await expect(service.updateExperiment(id, { status: 'concluded' })).rejects.toMatchObject({ status: 422 });
+    } finally {
+      // The server caps running API-registered tests, so a failed run must not leave this one running.
+      if (!cancelled) { await service.updateExperiment(id, { status: 'cancelled' }).catch(() => undefined); }
+    }
   });
 });
