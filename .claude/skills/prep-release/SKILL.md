@@ -432,7 +432,7 @@ there is no lockfile bump.
    the skip/pass/fail contract this step relies on; other files in
    `examples/` (demo scripts, framework example apps) don't have it and
    aren't part of this step. These scripts import from `dist/`, so they
-   exercise whatever Phase 4.1's `npm run build` just produced — don't
+   exercise whatever Phase 4.1's `pnpm run build` just produced — don't
    skip straight to this step against a stale `dist/` from before this
    run. `pnpm run test:live-examples` (`scripts/run-live-examples.sh`) runs
    all of them concurrently with per-script logs and a PASS/SKIP/FAIL line
