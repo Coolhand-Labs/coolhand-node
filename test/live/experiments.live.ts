@@ -6,7 +6,7 @@
  * when its key is set, and the file fails if neither is, so it can't quietly prove nothing. Keys are
  * read from the environment and never written down. Every experiment it reports uses a fresh key.
  *
- * Run it with `npm run test:live` (see `templates.live.ts` for why it is not part of `npm test`).
+ * Run it with `pnpm run test:live` (see `templates.live.ts` for why it is not part of `pnpm test`).
  */
 import { randomBytes } from 'crypto';
 import { ExperimentEventService } from '../../src/services/ExperimentEventService';
