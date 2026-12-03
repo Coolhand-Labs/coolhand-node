@@ -1,0 +1,13 @@
+overrides:
+  esbuild: ^0.28.1
+  '@babel/core': ^7.29.6
+  # pnpm's `parent>pkg` matches direct children only, which is what these npm nested overrides targeted.
+  '@istanbuljs/load-nyc-config>js-yaml': ^3.15.0
+
+# pnpm 11 fails an install that has unreviewed dependency build scripts. None of these needs to run:
+# esbuild and unrs-resolver ship their native binaries as prebuilt optional packages (the install
+# script only verifies or optimizes them), and @parcel/watcher falls back to its prebuilt binaries.
+allowBuilds:
+  esbuild: false
+  unrs-resolver: false
+  '@parcel/watcher': false

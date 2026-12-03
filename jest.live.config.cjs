@@ -1,5 +1,5 @@
-// Config for the opt-in live suite (`npm run test:live`) — real HTTP against a real Coolhand
-// server, no mocks. Kept separate from jest.config.cjs so `npm test` (and therefore CI, which has
+// Config for the opt-in live suite (`pnpm run test:live`) — real HTTP against a real Coolhand
+// server, no mocks. Kept separate from jest.config.cjs so `pnpm test` (and therefore CI, which has
 // no server and no private key) never picks these up, without any of the tests being skipped.
 const base = require('./jest.config.cjs');
 

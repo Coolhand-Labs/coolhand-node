@@ -1,13 +1,13 @@
 /**
  * End-to-end proof of `listStepTemplates`/`getStepTemplate` and `includeTurnMetrics` against a REAL
- * Coolhand server. Nothing here is mocked. Opt-in like the other live suites (`npm run test:live`);
+ * Coolhand server. Nothing here is mocked. Opt-in like the other live suites (`pnpm run test:live`);
  * see templates.live.ts for the shared setup.
  *
  *   COOLHAND_LIVE_BASE_URL=http://127.0.0.1:3111 \
  *   COOLHAND_LIVE_API_KEY=<your private key> \
  *   COOLHAND_LIVE_STEP_TEMPLATE_ID=<id of a published step template> \
  *   COOLHAND_LIVE_TURN_METRICS_LOG_ID=<hashid of a captured-session log> \
- *   npm run test:live
+ *   pnpm run test:live
  *
  * Every request is read-only.
  */

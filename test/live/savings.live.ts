@@ -3,7 +3,7 @@
  * every assertion is about a response that actually came off the wire. It asserts shape and
  * invariants, never the demo database's figures, and every request is read-only.
  *
- * Run it with `npm run test:live` (see `templates.live.ts` for why it is not part of `npm test`).
+ * Run it with `pnpm run test:live` (see `templates.live.ts` for why it is not part of `pnpm test`).
  */
 import { SavingsService } from '../../src/services/SavingsService';
 import { WorkloadService } from '../../src/services/WorkloadService';

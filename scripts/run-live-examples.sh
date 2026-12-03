@@ -3,7 +3,7 @@
 # script. Provider keys usually live in the developer's zsh profile, which a non-interactive
 # shell (CI-style runners, agent tool shells) never sources — so when zsh is available this
 # re-execs itself under `zsh -ic` to pick them up. Set COOLHAND_EXAMPLES_NO_ZSH=1 to use the
-# current environment as-is. Build first: `npm run build`.
+# current environment as-is. Build first: `pnpm run build`.
 set -u
 
 if [ -z "${COOLHAND_EXAMPLES_IN_ZSH:-}" ] && [ -z "${COOLHAND_EXAMPLES_NO_ZSH:-}" ] && command -v zsh >/dev/null 2>&1; then
@@ -13,7 +13,7 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
 if [ ! -f dist/index.js ]; then
-  echo "dist/ is missing — run 'npm run build' first." >&2
+  echo "dist/ is missing — run 'pnpm run build' first." >&2
   exit 2
 fi
 

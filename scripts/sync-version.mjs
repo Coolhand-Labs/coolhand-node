@@ -1,6 +1,6 @@
 // scripts/sync-version.mjs
 // Reads the version from package.json and writes it to src/version.ts.
-// Run via `npm run sync-version` or automatically as part of `npm run build`.
+// Run via `pnpm run sync-version` or automatically as part of `pnpm run build`.
 import { readFileSync, writeFileSync } from 'fs';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));

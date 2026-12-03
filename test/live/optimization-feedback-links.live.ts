@@ -1,6 +1,6 @@
 /**
  * End-to-end proof of `linkFeedback`/`bulkLinkFeedback`/`unlinkFeedback` against a REAL Coolhand
- * server. Nothing is mocked. Run with `npm run test:live` (see templates.live.ts for why it is
+ * server. Nothing is mocked. Run with `pnpm run test:live` (see templates.live.ts for why it is
  * opt-in), plus the two ids below. Unlike the other live suites this one WRITES: it creates and
  * then removes links, so point it at a local/dev server, never production.
  *
@@ -8,7 +8,7 @@
  *   COOLHAND_LIVE_API_KEY=<private key> \
  *   COOLHAND_LIVE_OPTIMIZATION_ID=<optimization hashid> \
  *   COOLHAND_LIVE_FEEDBACK_ID=<feedback hashid belonging to the same client> \
- *   npm run test:live
+ *   pnpm run test:live
  */
 import { OptimizationFeedbackLinkService } from '../../src/services/OptimizationFeedbackLinkService';
 

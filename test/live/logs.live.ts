@@ -2,7 +2,7 @@
  * End-to-end proof of `searchLogs`/`getLogContent` — the cost-report filters and per-log `cost` —
  * against a REAL Coolhand server. Nothing here is mocked.
  *
- * Run it with `npm run test:live` (see `templates.live.ts` for why it is not part of `npm test`).
+ * Run it with `pnpm run test:live` (see `templates.live.ts` for why it is not part of `pnpm test`).
  * Every request is read-only.
  */
 import { LoggingService } from '../../src/services/LoggingService';
