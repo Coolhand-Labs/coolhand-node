@@ -156,25 +156,12 @@ export class ClientFileService extends BaseService {
       return null;
     }
 
-    const text = await this.fetchOrThrow(
+    const { record } = await this.sendJson<CoolhandClientFileResponse>(
       url.toString(),
-      {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
-        body: JSON.stringify({ client_file: { status } })
-      },
-      'Client file request failed'
+      'PATCH',
+      { client_file: { status } },
+      'Client file'
     );
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`Client file response was not valid JSON: ${this.excerpt(text)}`);
-    }
-    if (parsed === null || typeof parsed !== 'object') {
-      throw new Error(`Client file response was not a JSON object: ${this.excerpt(text)}`);
-    }
-    return parsed as CoolhandClientFileResponse;
+    return record;
   }
 }

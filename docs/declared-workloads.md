@@ -30,6 +30,7 @@ declaration. It uses `AsyncLocalStorage`, so it follows your code across `await`
 | `reporter` | Who is declaring (e.g. `"my-app"`). |
 | `workload` | `{ id }` of an existing workload, or `{ key }` that is find-or-created. Also `name`, `description` (≤ 1000 chars). |
 | `template` | `{ id }` or `{ key }` (`id` wins). Also `name`. |
+| `experiment` | `{ key, arm, fingerprint? }`: the experiment arm the call ran under. See [Experiment tags](#experiment-tags). |
 
 - `id` references an existing record; an unknown or foreign id is a `422` and the **log is not saved**.
 - `key` is find-or-created. `name`, `description` and `reporter` apply only when the record is first
@@ -80,6 +81,24 @@ If the server saves the log but ignores the declaration (public-key callers are 
 declared workloads / 1,000 templates; private keys are uncapped), its `warnings` are written to the
 console unless `silent`. Nothing throws. Older servers ignore the unknown `declared` field, so
 sending it is safe.
+
+## Experiment tags
+
+`experiment: { key, arm, fingerprint }` tags each captured log with the experiment arm it ran under,
+sent as `declared.experiment`, even with no workload or template declared. See
+[experiments.md](./experiments.md) for registering and scoring experiments.
+
+- `key` and `arm` together; `fingerprint` is optional. `key`: at most 255 characters, `arm`: at most
+  100, each starting with a letter or digit and made of letters, digits and `_.:#/?!-`.
+  `fingerprint`: 1-64 lowercase hex characters.
+  `fingerprint: null` counts as not given.
+- Unlike a bad workload or template, a missing or invalid tag never throws: all three fields are
+  dropped and the callback still runs. The first invalid tag in a process writes one `console.warn`
+  (whatever `silent` is, since `withContext` has no `Coolhand` instance to read it from); later ones
+  are dropped quietly.
+- An inner block that sets `experiment` replaces the outer tag as a whole; one that doesn't (or
+  sets it to `null`) inherits it, even if it declares a new workload or template. An inner block
+  with an invalid tag clears the outer one, so its calls never count toward the outer arm.
 
 ## Creating and renaming explicitly
 

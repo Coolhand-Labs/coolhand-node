@@ -57,17 +57,7 @@ export class McpService extends BaseService {
       'MCP request failed'
     );
 
-    let json: McpToolCallResponse;
-    try {
-      json = JSON.parse(text) as McpToolCallResponse;
-    } catch {
-      throw new Error(`MCP response was not valid JSON: ${this.excerpt(text)}`);
-    }
-
-    // `JSON.parse('null')` (and bare scalars) succeed, but there is no envelope to read from them.
-    if (json === null || typeof json !== 'object') {
-      throw new Error(`MCP response was not a JSON object: ${this.excerpt(text)}`);
-    }
+    const json = this.parseJsonObject<McpToolCallResponse>(text, 'MCP');
 
     if (json.error) {
       throw new Error(`MCP error: ${this.mask(String(json.error.message ?? JSON.stringify(json.error)))}`);

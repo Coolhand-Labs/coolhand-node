@@ -1,4 +1,4 @@
-import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory } from './types.js';
+import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams } from './types.js';
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { RequestMonitoringService } from './services/RequestMonitoringService.js';
 import { LoggingService } from './services/LoggingService.js';
@@ -11,6 +11,8 @@ import { ClientFileService } from './services/ClientFileService.js';
 import { OptimizationFeedbackLinkService } from './services/OptimizationFeedbackLinkService.js';
 import { LlmReferenceService } from './services/LlmReferenceService.js';
 import { HelpCenterDocsService } from './services/HelpCenterDocsService.js';
+import { ExperimentService } from './services/ExperimentService.js';
+import { ExperimentEventService } from './services/ExperimentEventService.js';
 import { DEFAULT_EXCLUDE_API_PATTERNS } from './default-exclude-api-patterns.js';
 import { warnOnGlobLikePatterns } from './utils/exclude-patterns.js';
 import { formatErrorMessage } from './utils/format-error.js';
@@ -28,6 +30,8 @@ export class Coolhand {
   private llmReferenceService: LlmReferenceService;
   private helpCenterDocsService: HelpCenterDocsService;
   private optimizationFeedbackLinkService: OptimizationFeedbackLinkService;
+  private experimentService: ExperimentService;
+  private experimentEventService: ExperimentEventService;
   private silent: boolean;
 
   constructor(options: CoolhandOptions) {
@@ -74,6 +78,8 @@ export class Coolhand {
     this.llmReferenceService = new LlmReferenceService(serviceConfig);
     this.helpCenterDocsService = new HelpCenterDocsService(serviceConfig);
     this.optimizationFeedbackLinkService = new OptimizationFeedbackLinkService(serviceConfig);
+    this.experimentService = new ExperimentService(serviceConfig);
+    this.experimentEventService = new ExperimentEventService(serviceConfig);
     this.requestMonitoringService = new RequestMonitoringService(this.patternMatchingService, this.silent);
     warnOnGlobLikePatterns(options.excludeApiPatterns);
     this.requestMonitoringService.excludeApiPatterns = [...(options.excludeApiPatterns ?? DEFAULT_EXCLUDE_API_PATTERNS)];
@@ -555,6 +561,90 @@ export class Coolhand {
    */
   public async listHelpCategories(): Promise<HelpCategory[]> {
     return this.helpCenterDocsService.listHelpCategories();
+  }
+
+  /**
+   * List the client's experiments (A/B tests), newest first, optionally filtered by `status`,
+   * `origin`, `kind` or `workloadId`. Requires the **private** API key.
+   *
+   * @returns `{ experiments, pagination }`. `pagination` comes from the response headers.
+   * @throws Error on network failure. A non-2xx response throws an {@link HttpError} whose
+   *   `status` holds the HTTP status code (`401` for a public key, `422` for an unknown filter
+   *   value). See `ExperimentService#listExperiments`/`docs/experiments.md`.
+   */
+  public async listExperiments(params?: ListExperimentsParams): Promise<ListExperimentsResponse> {
+    return this.experimentService.listExperiments(params);
+  }
+
+  /**
+   * One experiment by hashid, with its last evaluation (`result`). Requires the **private** API key.
+   *
+   * @throws Error if `id` is blank, or on network failure. A non-2xx response throws an
+   *   {@link HttpError} (`404` for an unknown id or another client's).
+   */
+  public async getExperiment(id: string): Promise<ExperimentDetail> {
+    return this.experimentService.getExperiment(id);
+  }
+
+  /**
+   * One experiment by the key it was registered with, with the **private** API key. With the
+   * ingest key the server returns only the status fields; use {@link experimentStatus} for that.
+   *
+   * @throws Error if `key` is blank or has an empty/`.`/`..` segment, or on network failure. A
+   *   non-2xx response throws an {@link HttpError} (`404` for an unknown key).
+   */
+  public async getExperimentByKey(key: string): Promise<ExperimentDetail> {
+    return this.experimentService.getExperimentByKey(key);
+  }
+
+  /**
+   * Register an A/B test for Coolhand to score: 2-10 `arms`, exactly one `champion`. Requires the
+   * **private** API key. Resolves to `null` on a dry run.
+   *
+   * @throws Error on network failure. A non-2xx response throws an {@link HttpError} (`422` with
+   *   `{ errors: { field: [messages] } }` for an invalid experiment). See
+   *   `ExperimentService#registerExperiment`.
+   */
+  public async registerExperiment(params: RegisterExperimentParams): Promise<ExperimentDetail | null> {
+    return this.experimentService.registerExperiment(params);
+  }
+
+  /**
+   * Change an experiment, or end it with `status: 'concluded' | 'cancelled'`. Requires the
+   * **private** API key. Resolves to `null` on a dry run.
+   *
+   * @throws Error if `id` is blank or `params` sets no field, or on network failure. A non-2xx
+   *   response throws an {@link HttpError} (`422` for reopening an ended test, `404` for an unknown id).
+   */
+  public async updateExperiment(id: string, params: UpdateExperimentParams): Promise<ExperimentDetail | null> {
+    return this.experimentService.updateExperiment(id, params);
+  }
+
+  /**
+   * Whether an experiment, and each of its fingerprints, should still run. Works with the ingest
+   * key. Cached per key for 60 seconds.
+   *
+   * @returns The status, or `null` for an unknown key, any error or a timeout. Never rejects.
+   */
+  public experimentStatus(key: string): Promise<ExperimentStatusInfo | null> {
+    return this.experimentService.experimentStatus(key);
+  }
+
+  /**
+   * The experiment service: `register`, `expose` and `ended` queue Squishling's experiment events
+   * and return at once; they are batched to Coolhand with this instance's key and never throw.
+   * See `ExperimentEventService`/`docs/experiments.md`.
+   */
+  public get experiments(): ExperimentEventService {
+    return this.experimentEventService;
+  }
+
+  /**
+   * Send everything this instance has queued (today, only experiment events; captured logs are
+   * sent as they complete) and wait for it. Never rejects. Call it before `process.exit()`.
+   */
+  public flush(): Promise<void> {
+    return this.experimentEventService.flush();
   }
 
   /**

@@ -456,6 +456,58 @@ describe('Coolhand Node Monitor', () => {
     });
   });
 
+  describe('experiments', () => {
+    const savedFetch = (global as any).fetch;
+
+    afterEach(() => {
+      (global as any).fetch = savedFetch;
+    });
+
+    function captureRequests(body: unknown, status = 200): Array<{ url: string; init: any }> {
+      const requests: Array<{ url: string; init: any }> = [];
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, init: any) => {
+        requests.push({ url, init });
+        return { ok: true, status, text: jest.fn().mockResolvedValue(JSON.stringify(body)), headers: new Headers() };
+      });
+      return requests;
+    }
+
+    it('delegates the experiment reads and writes to /api/v2/experiments with the configured key', async () => {
+      const requests = captureRequests({ key: 'k', status: 'running', started_at: 's', evaluate_at: 'e', ended_at: null, revisions: [] });
+      const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
+
+      await monitor.listExperiments({ status: 'running' });
+      await monitor.getExperiment('abc');
+      await monitor.getExperimentByKey('a#b');
+      await monitor.registerExperiment({ key: 'k', name: 'n', evaluate_at: '2026-12-21', arms: [] });
+      await monitor.updateExperiment('abc', { status: 'cancelled' });
+      await expect(monitor.experimentStatus('k')).resolves.toMatchObject({ key: 'k', status: 'running' });
+
+      expect(requests.map(({ url, init }) => `${init.method} ${url}`)).toEqual([
+        'GET https://coolhandlabs.com/api/v2/experiments?status=running',
+        'GET https://coolhandlabs.com/api/v2/experiments/abc',
+        'GET https://coolhandlabs.com/api/v2/experiments/by_key/a%23b',
+        'POST https://coolhandlabs.com/api/v2/experiments',
+        'PATCH https://coolhandlabs.com/api/v2/experiments/abc',
+        'GET https://coolhandlabs.com/api/v2/experiments/by_key/k'
+      ]);
+      expect(requests.every(({ init }) => init.headers['X-API-Key'] === 'private-key-123')).toBe(true);
+    });
+
+    it('exposes the experiment service, whose events go out on flush', async () => {
+      const requests = captureRequests({ results: [] }, 202);
+      const monitor = new Coolhand({ apiKey: 'public-key-123', silent: true });
+
+      monitor.experiments.ended({ type: 'experiment.ended', experiment_key: 'k', fingerprint: 'abc', ended_at: '2026-12-21T00:00:00Z' });
+      await monitor.flush();
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].url).toBe('https://coolhandlabs.com/api/v2/experiment_events');
+      expect(requests[0].init.headers['X-API-Key']).toBe('public-key-123');
+      expect(JSON.parse(requests[0].init.body).events[0].type).toBe('experiment.ended');
+    });
+  });
+
   describe('LlmReferenceService integration', () => {
     it('should expose searchReferencedFiles and listReferencedFileSessions functions', () => {
       const monitor = new Coolhand({ apiKey: 'test-key', silent: true });

@@ -431,7 +431,7 @@ export abstract class BaseService {
     }
 
     try {
-      return await fetch(url, { signal: timeoutSignal(this.requestTimeoutMs), ...init, redirect: 'error' });
+      return await fetch(url, { ...init, signal: init.signal ?? timeoutSignal(this.requestTimeoutMs), redirect: 'error' });
     } catch (err) {
       throw this.scrubbedError(errorPrefix, err);
     }
@@ -463,8 +463,8 @@ export abstract class BaseService {
    * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
    *   non-2xx response.
    */
-  protected async getJson<T>(url: string, noun: string): Promise<T> {
-    const { body } = await this.getJsonWithHeaders<T>(url, noun);
+  protected async getJson<T>(url: string, noun: string, options: { timeoutMs?: number } = {}): Promise<T> {
+    const { body } = await this.getJsonWithHeaders<T>(url, noun, options);
     return body;
   }
 
@@ -474,16 +474,34 @@ export abstract class BaseService {
    * rather than the response body. Sends no `X-API-Key` header when the service has no key
    * (only `HelpCenterDocsService`, whose reads are open, can be constructed without one).
    *
+   * @param options.timeoutMs Overrides `requestTimeoutMs` for this one request.
    * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
    *   non-2xx response.
    */
-  protected async getJsonWithHeaders<T>(url: string, noun: string): Promise<{ body: T; headers: Headers }> {
+  protected async getJsonWithHeaders<T>(
+    url: string,
+    noun: string,
+    options: { timeoutMs?: number } = {}
+  ): Promise<{ body: T; headers: Headers }> {
     const { text, headers } = await this.fetchWithHeaders(
       url,
-      { method: 'GET', headers: { Accept: 'application/json', ...(this.apiKey ? { 'X-API-Key': this.apiKey } : {}) } },
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', ...(this.apiKey ? { 'X-API-Key': this.apiKey } : {}) },
+        ...(options.timeoutMs !== undefined && { signal: timeoutSignal(options.timeoutMs) })
+      },
       `${noun} request failed`
     );
 
+    return { body: this.parseJsonObject<T>(text, noun), headers };
+  }
+
+  /**
+   * JSON-parse a response body that must be an object or array.
+   *
+   * @throws Error `"<noun> response was not valid JSON: ..."` or `"... was not a JSON object: ..."`.
+   */
+  protected parseJsonObject<T>(text: string, noun: string): T {
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -495,7 +513,49 @@ export abstract class BaseService {
     if (parsed === null || typeof parsed !== 'object') {
       throw new Error(`${noun} response was not a JSON object: ${this.excerpt(text)}`);
     }
-    return { body: parsed as T, headers };
+    return parsed as T;
+  }
+
+  /**
+   * Send `body` as JSON with the private key and parse the JSON object that comes back — the shared
+   * write-path for the throwing (non-`sendRequest`) POST/PUT/PATCH methods.
+   *
+   * @param noun Capitalized noun for error messages, e.g. `"Workload"`.
+   * @returns The parsed body and the HTTP status (e.g. to tell a 201 from a 200).
+   * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
+   *   non-2xx response.
+   */
+  protected async sendJson<T>(
+    url: string,
+    method: 'POST' | 'PUT' | 'PATCH',
+    body: Record<string, unknown>,
+    noun: string
+  ): Promise<{ record: T; status: number }> {
+    const { text, status } = await this.sendJsonText(url, method, JSON.stringify(body), noun);
+    return { record: this.parseJsonObject<T>(text, noun), status };
+  }
+
+  /**
+   * {@link sendJson} for a body that is already serialized, returning the response text unparsed.
+   *
+   * @throws Error on network failure. {@link HttpError} (with `.status`) on a non-2xx response.
+   */
+  protected async sendJsonText(
+    url: string,
+    method: 'POST' | 'PUT' | 'PATCH',
+    body: string,
+    noun: string
+  ): Promise<{ text: string; status: number }> {
+    const { text, status } = await this.fetchWithHeaders(
+      url,
+      {
+        method,
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
+        body
+      },
+      `${noun} request failed`
+    );
+    return { text, status };
   }
 
   /**
@@ -504,60 +564,50 @@ export abstract class BaseService {
    * it (201) rather than updated it (200), or `null` on a dry run (after validating `key`, so a dry
    * run still rejects what a live run would).
    *
-   * The route is a glob: each `/`-separated segment is percent-encoded on its own and rejoined with
-   * a literal `/` (`Parser#call/squish:L2` → `Parser%23call/squish%3AL2`). Blank keys and
-   * empty/`.`/`..` segments are rejected up front, since URL parsing would resolve them away and
-   * silently retarget the request.
-   *
    * @param noun Capitalized noun for error messages, e.g. `"Workload"`.
-   * @throws Error on an invalid key, network failure or a non-JSON body. {@link HttpError} (with
-   *   `.status`) on a non-2xx response.
+   * @throws Error on an invalid key (see {@link buildByKeyUrl}), network failure or a non-JSON
+   *   body. {@link HttpError} (with `.status`) on a non-2xx response.
    */
   protected async putByKey<T>(
     key: unknown,
     body: Record<string, unknown>,
     noun: string
   ): Promise<{ record: T; created: boolean } | null> {
+    const url = this.buildByKeyUrl(key, `${noun} upsert`);
+
+    if (this.dryRun) {
+      this.log(`🚫 DRY RUN: Skipping ${noun.toLowerCase()} upsert for key "${String(key)}"`);
+      return null;
+    }
+
+    const { record, status } = await this.sendJson<T>(url, 'PUT', body, noun);
+    return { record, created: status === 201 };
+  }
+
+  /**
+   * `${apiEndpoint}/by_key/<key>` for the glob `by_key/*key` routes. Each `/`-separated segment is
+   * percent-encoded on its own and rejoined with a literal `/` (`Parser#call/squish:L2` →
+   * `Parser%23call/squish%3AL2`). Blank keys and empty/`.`/`..` segments are rejected up front,
+   * since URL parsing would resolve them away and silently retarget the request.
+   *
+   * @param context Prefixes the thrown message, e.g. `"Workload upsert"`.
+   * @throws Error if `key` is not a usable key.
+   */
+  protected buildByKeyUrl(key: unknown, context: string): string {
     if (typeof key !== 'string') {
-      throw new Error(`${noun} upsert: key must be a non-empty string`);
+      throw new Error(`${context}: key must be a non-empty string`);
     }
     // keyProblem covers blank keys and empty segments (leading/trailing/doubled "/"); "." and ".."
     // are valid declared keys but would be resolved away by URL parsing in the by_key path.
     const problem = keyProblem(key);
     if (problem) {
-      throw new Error(`${noun} upsert: key ${problem} (got: "${key}")`);
+      throw new Error(`${context}: key ${problem} (got: "${key}")`);
     }
     const segments = key.split('/');
     if (segments.some((segment) => segment === '.' || segment === '..')) {
-      throw new Error(`${noun} upsert: key must not contain "." or ".." path segments (got: "${key}")`);
+      throw new Error(`${context}: key must not contain "." or ".." path segments (got: "${key}")`);
     }
-    const url = `${this.apiEndpoint}/by_key/${segments.map(encodeURIComponent).join('/')}`;
-
-    if (this.dryRun) {
-      this.log(`🚫 DRY RUN: Skipping ${noun.toLowerCase()} upsert for key "${key}"`);
-      return null;
-    }
-
-    const { text, status } = await this.fetchWithHeaders(
-      url,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-API-Key': this.apiKey },
-        body: JSON.stringify(body)
-      },
-      `${noun} request failed`
-    );
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`${noun} response was not valid JSON: ${this.excerpt(text)}`);
-    }
-    if (parsed === null || typeof parsed !== 'object') {
-      throw new Error(`${noun} response was not a JSON object: ${this.excerpt(text)}`);
-    }
-    return { record: parsed as T, created: status === 201 };
+    return `${this.apiEndpoint}/by_key/${segments.map(encodeURIComponent).join('/')}`;
   }
 
   /**
@@ -615,7 +665,8 @@ export abstract class BaseService {
    * response headers the paginated v2 list endpoints set, for endpoints that render a bare array
    * on the wire and carry pagination in headers rather than a body envelope — currently
    * `LoggingService#searchLogs`, `TemplateService#searchTemplates`, `StepTemplateService#listStepTemplates`,
-   * `ClientFileService#listClientFiles` and `HelpCenterDocsService#searchHelpArticles`.
+   * `ClientFileService#listClientFiles`, `HelpCenterDocsService#searchHelpArticles` and
+   * `ExperimentService#listExperiments`.
    *
    * `/llm_request_templates` always sends these headers. `/llm_request_logs` sends `X-Total-Count`/
    * `X-Total-Pages` only when the caller opts in with `include_total`, so the header-less branches
@@ -717,6 +768,13 @@ export abstract class BaseService {
   protected log(...args: any[]): void {
     if (!this.silent) {
       console.log(...args);
+    }
+  }
+
+  /** `console.warn` with the SDK's prefix, unless `silent`. */
+  protected warn(message: string): void {
+    if (!this.silent) {
+      console.warn(`[coolhand-node] ⚠️ ${message}`);
     }
   }
 

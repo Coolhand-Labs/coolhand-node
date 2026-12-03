@@ -12,3 +12,5 @@ export { LlmReferenceService, type LlmReferenceServiceConfig } from './LlmRefere
 export { McpService, type McpServiceConfig } from './McpService.js';
 export { ClientFileService, type ClientFileServiceConfig } from './ClientFileService.js';
 export { HelpCenterDocsService, type HelpCenterDocsServiceConfig } from './HelpCenterDocsService.js';
+export { ExperimentService, type ExperimentServiceConfig } from './ExperimentService.js';
+export { ExperimentEventService, type ExperimentEventServiceConfig } from './ExperimentEventService.js';
