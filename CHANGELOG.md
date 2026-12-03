@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.20.0] - 2026-12-03
 
 ### ✨ New Features
 - **Experiments (A/B tests): read, register and end them, report Squishling's experiment events, and check whether one should still run.** Five methods, each also on `Coolhand`, use your **private** API key and throw `HttpError` (with `.status`) on a non-2xx response like the other read methods: `listExperiments({ status, origin, kind, workloadId, page, per })` (pagination read from the `X-*` headers), `getExperiment(id)`, `getExperimentByKey(key)`, `registerExperiment(params)` and `updateExperiment(id, params)` (set `status` to `concluded` or `cancelled` to end one). The two writes resolve to `null` on a dry run. Request bodies use the wire's snake_case field names, as `createFeedback` does. Keys with an empty or `.`/`..` path segment can't be addressed in the `by_key` path and are refused before sending. See `docs/experiments.md`. ([#324](https://github.com/Coolhand-Labs/coolhand-node/issues/324), [#325](https://github.com/Coolhand-Labs/coolhand-node/pull/325))
