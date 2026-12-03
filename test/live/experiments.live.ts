@@ -229,7 +229,8 @@ describePrivate('experiments against a live server, with the private key', () =>
     });
 
     expect(registered).toMatchObject({ key: experimentKey, origin: 'api', status: 'running' });
-    const id = registered?.id as string;
+    if (!registered) { throw new Error('registerExperiment returned null outside a dry run'); }
+    const { id } = registered;
     await expect(service.getExperiment(id)).resolves.toMatchObject({ id, key: experimentKey });
     await expect(service.getExperimentByKey(experimentKey)).resolves.toMatchObject({ id });
     await expect(service.updateExperiment(id, { status: 'cancelled' })).resolves.toMatchObject({ status: 'cancelled' });
