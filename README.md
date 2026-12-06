@@ -321,9 +321,9 @@ See [docs/step-templates.md](./docs/step-templates.md) for the parameters, `metr
 
 ## Reading Workloads and Cost Metrics
 
-`searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and `includeMetrics` adds the dashboard's cost and
-performance numbers to workloads and templates, over a rolling `daysBack` window or an explicit
-`since`/`until` one. `searchLogs` returns a per-log `cost` and can filter and sort on it. All need
+`searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and
+`includeMetrics` adds the dashboard's cost and performance numbers to workloads and templates, over
+a rolling `daysBack` window or an explicit `since`/`until` one. `searchLogs` returns a per-log `cost` and can filter and sort on it. All need
 your **private** API key:
 
 ```typescript
