@@ -1,5 +1,5 @@
 /**
- * End-to-end proof of `searchWorkloads` against a REAL Coolhand server. Nothing here is mocked —
+ * End-to-end proof of `searchWorkloads`/`getWorkload` against a REAL Coolhand server. Nothing here is mocked —
  * every assertion is about a response that actually came off the wire.
  *
  * Run it with `pnpm run test:live` (see `templates.live.ts` for why it is not part of `pnpm test`).
@@ -18,7 +18,12 @@ function expectWorkloadShape(workload: WorkloadSummary): void {
   expect(typeof workload.id).toBe('string');
   expect(workload.id.length).toBeGreaterThan(0);
   expect(typeof workload.name).toBe('string');
+  expect(workload.external_key === null || typeof workload.external_key === 'string').toBe(true);
+  expect(workload.reporter === null || typeof workload.reporter === 'string').toBe(true);
   expect(typeof workload.archived).toBe('boolean');
+  expect(typeof workload.archive_suggested).toBe('boolean');
+  expect(workload.maturity === null || typeof workload.maturity === 'string').toBe(true);
+  expect(workload.maturity_override === null || typeof workload.maturity_override === 'string').toBe(true);
   expect(typeof workload.system).toBe('boolean');
   expect(typeof workload.merged).toBe('boolean');
   expect(Number.isInteger(workload.template_count)).toBe(true);
@@ -103,6 +108,27 @@ describe('WorkloadService against a live server', () => {
     });
   });
 
+  describe('getWorkload', () => {
+    it('returns the same workload the list returned, without list-only metrics or templates', async () => {
+      const { workloads } = await newService().searchWorkloads({ per: 1 });
+      const listed = workloads[0];
+
+      const fetched = await newService().getWorkload(listed.id);
+
+      expectWorkloadShape(fetched);
+      expect(fetched).not.toHaveProperty('metrics');
+      expect(fetched).not.toHaveProperty('templates');
+      expect(fetched).toEqual(listed);
+    });
+
+    it('rejects an unknown id with a 404 HttpError', async () => {
+      await expect(newService().getWorkload('nosuchid00000')).rejects.toMatchObject({
+        name: 'HttpError',
+        status: 404
+      });
+    });
+  });
+
   describe('authentication', () => {
     it('rejects a request with no API key', async () => {
       await expect(newService('').searchWorkloads()).rejects.toMatchObject({ status: 401 });
@@ -110,6 +136,9 @@ describe('WorkloadService against a live server', () => {
 
     it('rejects a request with an invalid API key', async () => {
       await expect(newService('ch_priv_definitely_not_a_real_key').searchWorkloads()).rejects.toMatchObject({
+        status: 401
+      });
+      await expect(newService('ch_priv_definitely_not_a_real_key').getWorkload('x')).rejects.toMatchObject({
         status: 401
       });
     });

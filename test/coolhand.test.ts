@@ -430,6 +430,31 @@ describe('Coolhand Node Monitor', () => {
     });
   });
 
+  describe('getWorkload', () => {
+    const savedFetch = (global as any).fetch;
+
+    afterEach(() => {
+      (global as any).fetch = savedFetch;
+    });
+
+    it('delegates to WorkloadService with the configured private key', async () => {
+      let capturedUrl: string | undefined;
+      let capturedOptions: any;
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, options: any) => {
+        capturedUrl = url;
+        capturedOptions = options;
+        return { ok: true, status: 200, text: jest.fn().mockResolvedValue(JSON.stringify({ id: 'abc', name: 'Bot' })), headers: new Headers() };
+      });
+
+      const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
+      const result = await monitor.getWorkload('abc');
+
+      expect(new URL(capturedUrl!).pathname).toBe('/api/v2/workloads/abc');
+      expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
+      expect(result.name).toBe('Bot');
+    });
+  });
+
   describe('getRealizedSavings', () => {
     const savedFetch = (global as any).fetch;
 
