@@ -111,6 +111,7 @@ describe('WorkloadService against a live server', () => {
   describe('getWorkload', () => {
     it('returns the same workload the list returned, without list-only metrics or templates', async () => {
       const { workloads } = await newService().searchWorkloads({ per: 1 });
+      expect(workloads.length).toBeGreaterThan(0);
       const listed = workloads[0];
 
       const fetched = await newService().getWorkload(listed.id);
@@ -118,7 +119,22 @@ describe('WorkloadService against a live server', () => {
       expectWorkloadShape(fetched);
       expect(fetched).not.toHaveProperty('metrics');
       expect(fetched).not.toHaveProperty('templates');
-      expect(fetched).toEqual(listed);
+      // log_count and last_activity move with live traffic between the two calls, so compare identity and state only.
+      expect(fetched).toMatchObject({
+        id: listed.id,
+        name: listed.name,
+        description: listed.description,
+        external_key: listed.external_key,
+        reporter: listed.reporter,
+        archived: listed.archived,
+        system: listed.system,
+        merged: listed.merged,
+        maturity: listed.maturity,
+        maturity_override: listed.maturity_override,
+        archive_suggested: listed.archive_suggested,
+        template_count: listed.template_count,
+        draft_template_count: listed.draft_template_count
+      });
     });
 
     it('rejects an unknown id with a 404 HttpError', async () => {

@@ -109,7 +109,7 @@ Throws an `HttpError` (exported from `coolhand-node`) on a non-2xx response, wit
 | `401` | No API key, an invalid key, or the public key (which cannot read) |
 | `404` | `getWorkload` only: the id does not exist or belongs to another client (existence is not disclosed) |
 | `422` | A malformed `since`/`until`, a `since` not before `until`, a window over 365 days, or a bad `daysBack` (errors on the `since`/`until` key). Only checked when `includeMetrics` is set |
-| `504` | An aggregate exceeded the backend's statement timeout. Retryable: narrow with `search` or a smaller `per` |
+| `504` | An aggregate exceeded the backend's statement timeout. Retryable: narrow `searchWorkloads` with `search` or a smaller `per`; `getWorkload` has nothing to narrow, so retry as is |
 
 An invalid `Date` for `since`/`until`, network failures and non-JSON bodies throw a plain `Error`
 without a `status`.

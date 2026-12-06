@@ -796,8 +796,8 @@ export interface WorkloadTemplate {
   system_prompt_pattern: string | null;
 }
 
-// How settled a workload is. `maturity_override` (set in the dashboard) takes precedence over the
-// calculated `maturity` and can never be `dormant`.
+/** How settled a workload is. `maturity_override` (set in the dashboard) takes precedence over the
+ *  calculated `maturity` and can never be `dormant`. */
 export type WorkloadMaturity = 'development' | 'maturing' | 'stable' | 'dormant';
 export type WorkloadMaturityOverride = Exclude<WorkloadMaturity, 'dormant'>;
 
