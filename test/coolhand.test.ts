@@ -420,7 +420,7 @@ describe('Coolhand Node Monitor', () => {
       const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
       const result = await monitor.listOptimizations({ status: 'completed' });
 
-      const url = new URL(capturedUrl!);
+      const url = new URL(capturedUrl as string);
       expect(url.pathname).toBe('/api/v2/optimizations');
       expect(url.searchParams.get('status')).toBe('completed');
       expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');

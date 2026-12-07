@@ -997,17 +997,23 @@ export interface OptimizationAssignment {
   work_item_url?: string;
 }
 
-/** An annotation that needs a reviewer's attention, e.g. feedback linked from a different workload. */
+/**
+ * An annotation that needs a reviewer's attention. Only `kind`, `message` and `created_at` are
+ * always there; the rest depend on `kind` and are absent otherwise. `cross_workload_link` (feedback
+ * linked from a different workload) carries `reason`, `feedback_ids` and `feedback_workload_ids`;
+ * `pr_closed_unmerged` carries `pr_url`. The server may add kinds, so do not assume the set is closed.
+ */
 export interface OptimizationWarning {
   kind: string;
   message: string;
-  reason: string;
-  /** Feedback hashids. */
-  feedback_ids: string[];
-  /** Workload hashids. */
-  feedback_workload_ids: string[];
   /** ISO-8601 UTC. */
   created_at: string;
+  reason?: string;
+  /** Feedback hashids. */
+  feedback_ids?: string[];
+  /** Workload hashids. */
+  feedback_workload_ids?: string[];
+  pr_url?: string;
 }
 
 // An optimization as rendered by GET /api/v2/optimizations. The first block is always present
@@ -1020,7 +1026,9 @@ export interface Optimization {
   status: OptimizationStatus;
   optimization_type: OptimizationType;
   category: OptimizationCategory | null;
+  /** `low_complexity`, `medium_complexity` or `high_complexity`. */
   complexity: string | null;
+  /** `low_impact`, `medium_impact` or `high_impact`. */
   impact: string | null;
   client_name: string | null;
   /** Template hashid. */
@@ -1032,6 +1040,7 @@ export interface Optimization {
 
   optimization_thesis?: string;
   dismissal_explanation?: string;
+  /** `not_relevant`, `already_done`, `wrong_analysis`, `insufficient_context`, `too_risky`, `not_now` or `other`. */
   reason_code?: string;
   dismissed_by?: OptimizationPerson;
   reopen_explanation?: string;

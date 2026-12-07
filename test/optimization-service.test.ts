@@ -30,8 +30,8 @@ function buildOptimization(overrides: Partial<Optimization> = {}): Optimization 
     status: 'proposed',
     optimization_type: 'improvement',
     category: 'cost_reduction',
-    complexity: 'low',
-    impact: 'high',
+    complexity: 'low_complexity',
+    impact: 'high_impact',
     client_name: 'Acme',
     template_id: 'j35494sql6yd',
     template_name: 'Classifier',
@@ -224,6 +224,12 @@ describe('OptimizationService', () => {
             feedback_ids: ['fb1'],
             feedback_workload_ids: ['wl2'],
             created_at: '2026-11-03T10:00:00Z'
+          },
+          {
+            kind: 'pr_closed_unmerged',
+            message: 'https://github.com/acme/app/pull/9 was closed without merging.',
+            pr_url: 'https://github.com/acme/app/pull/9',
+            created_at: '2026-11-04T10:00:00Z'
           }
         ],
         assignment: {
@@ -239,6 +245,7 @@ describe('OptimizationService', () => {
       const { optimizations } = await newService().listOptimizations();
 
       expect(optimizations[0]).toEqual(proposed);
+      expect(optimizations[0].warnings?.[1]).not.toHaveProperty('feedback_ids');
       expect(optimizations[0]).not.toHaveProperty('agent_instructions');
     });
 

@@ -6,7 +6,7 @@
  *   COOLHAND_LIVE_API_KEY=<your private key> \
  *   pnpm run test:live test/live/optimizations.live.ts
  *
- * Unlike the other live suites this one runs without a key: the authentication block only needs the
+ * Unlike the other live suites this one does not import ./env, because it must run without a key: the authentication block only needs the
  * base URL and proves a missing or invalid key is a 401, and the authenticated block is skipped.
  * Every request is read-only.
  */
@@ -103,7 +103,7 @@ describeAuthenticated('OptimizationService against a live server (private key)',
     expect(pagination.total_count).toBeGreaterThanOrEqual(optimizations.length);
   });
 
-  it('filters by status, and every completed row carries completion_source and completed_at', async () => {
+  it('filters by status, and a completed row only ever carries a known completion_source', async () => {
     const { optimizations } = await service().listOptimizations({ status: 'completed', per: 25 });
 
     for (const row of optimizations) {
@@ -112,17 +112,26 @@ describeAuthenticated('OptimizationService against a live server (private key)',
     }
   });
 
-  it('gets one optimization by id, with agent_instructions only on get', async () => {
-    const { optimizations } = await service().listOptimizations({ status: 'proposed', per: 1 });
-    if (optimizations.length === 0) {
-      return;
+  it('gets one optimization by id, with agent_instructions only on get and only while proposed', async () => {
+    const { optimizations } = await service().listOptimizations({ per: 25 });
+    expect(optimizations.length).toBeGreaterThan(0);
+    const proposed = optimizations.find((row) => row.status === 'proposed');
+    const other = optimizations.find((row) => row.status !== 'proposed');
+
+    for (const row of optimizations) {
+      expect(row).not.toHaveProperty('agent_instructions');
     }
-
-    const row = await service().getOptimization(optimizations[0].id);
-
-    expectOptimizationShape(row);
-    expect(row.id).toBe(optimizations[0].id);
-    expect(optimizations[0]).not.toHaveProperty('agent_instructions');
+    if (proposed) {
+      const detail = await service().getOptimization(proposed.id);
+      expectOptimizationShape(detail);
+      expect(detail.id).toBe(proposed.id);
+      expect(typeof detail.agent_instructions).toBe('string');
+    }
+    if (other) {
+      const detail = await service().getOptimization(other.id);
+      expectOptimizationShape(detail);
+      expect(detail).not.toHaveProperty('agent_instructions');
+    }
   });
 
   it('404s for an unknown id', async () => {

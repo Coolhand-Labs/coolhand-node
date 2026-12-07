@@ -55,7 +55,8 @@ markdown brief, only while `status` is `proposed`.
 ## Fields
 
 Always present: `id`, `title`, `status`, `optimization_type`, `created_at` (ISO 8601 UTC), and the
-nullable `category`, `complexity`, `impact`, `client_name`, `template_id`, `template_name` and
+nullable `category`, `complexity` (`low_complexity`, `medium_complexity` or `high_complexity`), `impact`
+(`low_impact`, `medium_impact` or `high_impact`), `client_name`, `template_id`, `template_name` and
 `workload_name` (`null` when unknown).
 
 The rest are **omitted, never `null`**, when they do not apply, so check for `undefined`:
@@ -63,10 +64,10 @@ The rest are **omitted, never `null`**, when they do not apply, so check for `un
 | Field | Present when |
 |---|---|
 | `optimization_thesis` | the optimization has one |
-| `dismissal_explanation`, `reason_code`, `dismissed_by` | it was dismissed with an explanation, a reason code, or by a known person |
+| `dismissal_explanation`, `reason_code`, `dismissed_by` | it was dismissed with an explanation, a reason code (`not_relevant`, `already_done`, `wrong_analysis`, `insufficient_context`, `too_risky`, `not_now` or `other`), or by a known person |
 | `dismissed_at` | `status` is `dismissed` |
 | `reopen_explanation`, `reopened_at` | it was reopened once |
-| `warnings` | something needs a reviewer's attention, e.g. feedback linked from another workload. Each is `{ kind, message, reason, feedback_ids, feedback_workload_ids, created_at }` |
+| `warnings` | something needs a reviewer's attention, e.g. feedback linked from another workload. Each has `kind`, `message` and `created_at`; the rest depends on `kind` (`cross_workload_link` adds `reason`, `feedback_ids` and `feedback_workload_ids`, `pr_closed_unmerged` adds `pr_url`), and new kinds can appear |
 | `pr_number`, `pr_url` | a pull or merge request is linked |
 | `assignment` | a proposed optimization someone says they are working on: `{ assigned_to, assigned_at, days_ago, stale, work_item_url? }`. It is only a hint; when `stale` is `true` it has gone unresolved for 7 days or more, so check before relying on it |
 | `completion_note`, `completed_by` | a completion note exists, or a known person completed it |
