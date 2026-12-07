@@ -1,4 +1,4 @@
-import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams } from './types.js';
+import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams, ListOptimizationsParams, ListOptimizationsResponse, OptimizationDetail } from './types.js';
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { RequestMonitoringService } from './services/RequestMonitoringService.js';
 import { LoggingService } from './services/LoggingService.js';
@@ -8,6 +8,7 @@ import { StepTemplateService } from './services/StepTemplateService.js';
 import { WorkloadService } from './services/WorkloadService.js';
 import { SavingsService } from './services/SavingsService.js';
 import { ClientFileService } from './services/ClientFileService.js';
+import { OptimizationService } from './services/OptimizationService.js';
 import { OptimizationFeedbackLinkService } from './services/OptimizationFeedbackLinkService.js';
 import { LlmReferenceService } from './services/LlmReferenceService.js';
 import { HelpCenterDocsService } from './services/HelpCenterDocsService.js';
@@ -29,6 +30,7 @@ export class Coolhand {
   private clientFileService: ClientFileService;
   private llmReferenceService: LlmReferenceService;
   private helpCenterDocsService: HelpCenterDocsService;
+  private optimizationService: OptimizationService;
   private optimizationFeedbackLinkService: OptimizationFeedbackLinkService;
   private experimentService: ExperimentService;
   private experimentEventService: ExperimentEventService;
@@ -77,6 +79,7 @@ export class Coolhand {
     this.clientFileService = new ClientFileService(serviceConfig);
     this.llmReferenceService = new LlmReferenceService(serviceConfig);
     this.helpCenterDocsService = new HelpCenterDocsService(serviceConfig);
+    this.optimizationService = new OptimizationService(serviceConfig);
     this.optimizationFeedbackLinkService = new OptimizationFeedbackLinkService(serviceConfig);
     this.experimentService = new ExperimentService(serviceConfig);
     this.experimentEventService = new ExperimentEventService(serviceConfig);
@@ -506,6 +509,37 @@ export class Coolhand {
     params: ListReferencedFileSessionsParams
   ): Promise<ListReferencedFileSessionsResponse> {
     return this.llmReferenceService.listReferencedFileSessions(params);
+  }
+
+  /**
+   * List the client's optimizations — Coolhand's recommendations for cheaper, faster or better
+   * prompts and workflows — highest impact first by default. Read-only. Requires the **private**
+   * API key, same as {@link searchTemplates}.
+   *
+   * Fields that do not apply to an optimization (e.g. `completed_at` on a proposed one, or
+   * `dismissed_at` on a completed one) are absent from it, not `null`.
+   *
+   * @returns `{ optimizations, pagination }`. `pagination` always comes from the endpoint's
+   *   response headers. See `OptimizationService#listOptimizations`/`docs/optimizations.md`.
+   * @throws Error on network failure or a non-JSON body. A non-2xx response throws an error whose
+   *   `status` property holds the HTTP status code (`404` for an id filter that is not this
+   *   client's, `422` for an invalid filter value, `504` on a statement timeout — retryable).
+   */
+  public async listOptimizations(params?: ListOptimizationsParams): Promise<ListOptimizationsResponse> {
+    return this.optimizationService.listOptimizations(params);
+  }
+
+  /**
+   * Get one optimization by hashid (the `id` from {@link listOptimizations}). Same shape as a list
+   * item, plus `agent_instructions` while it is `proposed`. Requires the **private** API key.
+   *
+   * @throws Error if `id` is blank/whitespace-only or a bare dot-segment (`.`/`..`). Error on
+   *   network failure or a non-JSON body. A non-2xx response throws an error whose `status`
+   *   property holds the HTTP status code (`404` for an unknown id or another client's).
+   *   See `OptimizationService#getOptimization`/`docs/optimizations.md`.
+   */
+  public async getOptimization(id: string): Promise<OptimizationDetail> {
+    return this.optimizationService.getOptimization(id);
   }
 
   /**

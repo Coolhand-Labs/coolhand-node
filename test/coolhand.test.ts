@@ -396,6 +396,56 @@ describe('Coolhand Node Monitor', () => {
     });
   });
 
+  describe('listOptimizations / getOptimization', () => {
+    const savedFetch = (global as any).fetch;
+
+    afterEach(() => {
+      (global as any).fetch = savedFetch;
+    });
+
+    it('delegates listOptimizations to OptimizationService with the configured private key', async () => {
+      let capturedUrl: string | undefined;
+      let capturedOptions: any;
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, options: any) => {
+        capturedUrl = url;
+        capturedOptions = options;
+        return {
+          ok: true,
+          status: 200,
+          text: jest.fn().mockResolvedValue(JSON.stringify([])),
+          headers: new Headers({ 'X-Total-Count': '0', 'X-Total-Pages': '0', 'X-Page': '1', 'X-Per-Page': '25' })
+        };
+      });
+
+      const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
+      const result = await monitor.listOptimizations({ status: 'completed' });
+
+      const url = new URL(capturedUrl!);
+      expect(url.pathname).toBe('/api/v2/optimizations');
+      expect(url.searchParams.get('status')).toBe('completed');
+      expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
+      expect(result.optimizations).toEqual([]);
+      expect(result.pagination.total_count).toBe(0);
+    });
+
+    it('delegates getOptimization to OptimizationService with the configured private key', async () => {
+      let capturedUrl: string | undefined;
+      let capturedOptions: any;
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, options: any) => {
+        capturedUrl = url;
+        capturedOptions = options;
+        return { ok: true, status: 200, text: jest.fn().mockResolvedValue(JSON.stringify({ id: 'abc' })), headers: new Headers() };
+      });
+
+      const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
+      const result = await monitor.getOptimization('abc');
+
+      expect(capturedUrl).toBe('https://coolhandlabs.com/api/v2/optimizations/abc');
+      expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
+      expect(result).toEqual({ id: 'abc' });
+    });
+  });
+
   describe('searchWorkloads', () => {
     const savedFetch = (global as any).fetch;
 
