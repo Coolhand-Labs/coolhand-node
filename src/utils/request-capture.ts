@@ -129,13 +129,15 @@ export function captureRequestBodyInBackground(
 /**
  * Writes a fetch capture into `record` — the shared piece of both fetch interceptors. A source
  * error (dropped connection, abort) still logs the partial body read so far, and any capture that
- * ended before the source body did sets `stream_incomplete`. Never rejects.
+ * ended before the source body did sets `stream_incomplete`. `duration_ms` is the time at which the
+ * body ended, per `elapsedMs`. Never rejects.
  */
 export function recordCapturedResponse(
-  record: Pick<CoolhandCallData, 'id' | 'response_body' | 'stream_incomplete'>,
+  record: Pick<CoolhandCallData, 'id' | 'response_body' | 'stream_incomplete' | 'duration_ms'>,
   capture: CapturedResponse,
   sanitize: (body: ParsedBody) => ParsedBody,
-  log: (message: string) => void
+  log: (message: string) => void,
+  elapsedMs: () => number
 ): Promise<void> {
   return capture.captured
     .then(
@@ -146,6 +148,8 @@ export function recordCapturedResponse(
       }
     )
     .then(({ text, failed }) => {
+      // Stamped as soon as the body ended (or was cut off), before sanitizing and the request-body wait.
+      record.duration_ms = elapsedMs();
       const outcome = capture.takeOutcome();
       const body = failed ? outcome.text : text;
       record.response_body = body === null

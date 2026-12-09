@@ -44,6 +44,10 @@ A streamed response your code stops reading before it ends (a `break` out of `fo
 - Applies to any response body that is cut off, not only SSE. Calls made with `logRequest()` can set `stream_incomplete: true` themselves ([manual submission](./manual-submission.md)).
 - A fetch whose body is never read (a status-only `if (!res.ok)` check) is logged after the 30-second idle window with the body read so far and `stream_incomplete: true`.
 
+### Request duration (`duration_ms`)
+
+Every captured call carries `raw_request.duration_ms`: wall-clock milliseconds, on a monotonic clock, from the moment the SDK intercepts the request to the moment the response ends. For a streamed response that is the end of the stream, not the first byte. A call that ends with an HTTP error status (4xx/5xx) reports its real elapsed time like any other, and a stream cut off by `stream_incomplete` reports the time until it was cut off (the backend nulls latency for those). The backend stores it as the log's latency for providers that do not report their own. Requests that fail before any response arrives (a refused connection, a thrown `fetch()` error) are not logged, so they carry no duration.
+
 ### What Gets Monitored
 
 ✅ **Automatically Detected & Logged:**
@@ -285,6 +289,7 @@ Every AI API call is logged with complete context:
   "url": "https://api.openai.com/v1/chat/completions",
   "protocol": "fetch",
   "status_code": 200,
+  "duration_ms": 842.31,
   "headers": {
     "authorization": "[REDACTED]",
     "content-type": "application/json"
