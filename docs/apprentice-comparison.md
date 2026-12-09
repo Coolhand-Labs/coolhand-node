@@ -26,7 +26,7 @@ summary.comparison.verdict; // 'insufficient_data' | 'no_difference' | 'apprenti
 | `workloadId` | `string` | Workload hashid. An unknown workload is a `422`. |
 | `since` | `Date \| string` | Start of the window. Default: 30 days before `until`. |
 | `until` | `Date \| string` | End of the window. Default: now. `since` must be before `until`, at most 180 days apart. |
-| `category` | `ApprenticeComparisonCategory` | Filters `examples` only; `summary` still covers every call. An unknown value is a `422`. |
+| `category` | `ApprenticeComparisonCategory` | Filters `examples` only; `summary` is unaffected. `unresolved_disagreement` examples come highest apprentice confidence first, the rest newest first. An unknown value is a `422`. |
 | `answerKey` | `string` | The answer field compared. Default: the first field ending in `_id`. |
 | `page` | `number` | Page of `examples`. |
 | `per` | `number` | Examples per page (default 25, max 100). Sent as `per`. |
@@ -36,7 +36,7 @@ summary.comparison.verdict; // 'insufficient_data' | 'no_difference' | 'apprenti
 `Promise<ApprenticeComparisonResponse>`:
 
 - `summary`: `answer_key`, `window`, `calls`, `calls_without_answer_key`, `agreement_rate`,
-  `disagreements`, `label_coverage`, `truncated`, `counts` (calls per category), `comparison` (the
+  `disagreements`, `label_coverage`, `truncated` (the server's call cap was hit, so `summary` covers only the newest calls in the window), `counts` (calls per category), `comparison` (the
   server's paired exact sign test: `apprentice_right`, `champion_right`, `legacy_apprentice_right`,
   `decisive`, `min_decisive`, `p_value`, `verdict`), and the open-ended `by_champion_answer` and
   `by_apprentice_confidence` breakdowns. The verdict is computed by the server, never by the SDK.

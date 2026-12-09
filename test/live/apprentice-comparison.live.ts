@@ -97,8 +97,10 @@ describe('ApprenticeComparisonService against a live server', () => {
 
     it('honours per, and filters examples by category without changing the summary', async () => {
       const service = newService();
-      const all = await service.getApprenticeComparison({ per: 1 });
-      const filtered = await service.getApprenticeComparison({ category: 'both_right', per: 1 });
+      // A fixed `until` keeps both requests on the same window while the server's clock moves.
+      const until = new Date();
+      const all = await service.getApprenticeComparison({ until, per: 1 });
+      const filtered = await service.getApprenticeComparison({ until, category: 'both_right', per: 1 });
 
       expect(all.examples.length).toBeLessThanOrEqual(1);
       expect(all.pagination.per_page).toBe(1);

@@ -666,7 +666,8 @@ export abstract class BaseService {
    * on the wire and carry pagination in headers rather than a body envelope — currently
    * `LoggingService#searchLogs`, `TemplateService#searchTemplates`, `StepTemplateService#listStepTemplates`,
    * `ClientFileService#listClientFiles`, `HelpCenterDocsService#searchHelpArticles`,
-   * `ExperimentService#listExperiments` and `OptimizationService#listOptimizations`.
+   * `ExperimentService#listExperiments`, `OptimizationService#listOptimizations` and
+   * `ApprenticeComparisonService#getApprenticeComparison`.
    *
    * `/llm_request_templates` always sends these headers. `/llm_request_logs` sends `X-Total-Count`/
    * `X-Total-Pages` only when the caller opts in with `include_total`, so the header-less branches

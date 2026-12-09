@@ -24,7 +24,7 @@ export class ApprenticeComparisonService extends BaseService {
   /**
    * Compare the apprentice with its champion over a window (default: the last 30 days, at most 180).
    *
-   * @returns `{ summary, examples, pagination }`. `summary` covers every call in the window, and
+   * @returns `{ summary, examples, pagination }`. `summary` covers the calls in the window (the newest ones only when `summary.truncated`), and
    *   `summary.comparison.verdict` is the server's sign test (`insufficient_data` below
    *   `min_decisive` decisive calls). `examples` is one page of calls, filtered by `category`;
    *   `pagination` is read from the `X-Page`/`X-Per-Page`/`X-Total-Count`/`X-Total-Pages` headers.

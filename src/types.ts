@@ -1680,7 +1680,7 @@ export interface ApprenticeComparisonParams {
   since?: TimeBound;
   /** End of the window. Default: now. Must be after `since`, at most 180 days later. */
   until?: TimeBound;
-  /** Only list `examples` with this outcome. `summary` still covers every call. */
+  /** Only list `examples` with this outcome; `summary` is unaffected. `unresolved_disagreement` examples come highest `apprentice_confidence` first, the rest newest first. */
   category?: ApprenticeComparisonCategory;
   /** The answer field that is compared. Default: the first field ending in `_id`. */
   answerKey?: string;
@@ -1715,7 +1715,7 @@ export interface ApprenticeComparisonSummary {
   disagreements: number;
   /** The share of disagreements a person's action settled. */
   label_coverage: number | null;
-  /** The call cap was hit, so older calls in the window are not counted. */
+  /** The server's call cap was hit, so `summary` covers only the newest calls in the window. */
   truncated: boolean;
   /** Calls per {@link ApprenticeComparisonCategory}. */
   counts: Record<string, number>;
