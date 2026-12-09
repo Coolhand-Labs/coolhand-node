@@ -54,6 +54,27 @@ another client's), and `422` (`{ errors: { field: [messages] } }`) for an invali
 An arm registered without a template is scored on tagged logs: send its `declared.experiment`
 value (on the arm in the response) as the experiment tag on its calls; see below.
 
+### Reading an evaluation
+
+`result` is `{}` until the first nightly evaluation has run. After that it has the `window` of
+traffic it scored and, in `metrics`, every metric as a map of arm key to that arm's score:
+
+```ts
+const { result, verdict, recommended_arm_key } = await coolhand.getExperiment(id);
+for (const [metric, arms] of Object.entries(result.metrics ?? {})) {
+  for (const [arm, score] of Object.entries(arms)) {
+    console.log(metric, arm, score.value, score.delta, score.confidence, score.p_winner, score.note);
+  }
+}
+```
+
+Every score has `n`, `value`, `delta` (against the champion), `z`, `confidence` (`0.9`, `0.95`,
+`0.99` or `null`), `p_winner` (the probability the arm is best) and `note` (why a difference wasn't
+tested). Rate metrics (`correctness_pass_rate`, `feedback`, `failures`) add `conversions`; average
+metrics (`correctness_score`, `cost`, `latency`) add `mean` and `stddev`. Fields the server adds
+later, on the experiment, in `result` or in a score, are returned as they are, so they reach you
+without an SDK update.
+
 ## The experiment service (ingest key)
 
 `coolhand.experiments` takes Squishling's experiment events and sends them, unchanged, to

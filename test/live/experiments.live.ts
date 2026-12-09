@@ -200,6 +200,12 @@ describe('experiments against a live server, authentication', () => {
     expect(String(error.mock.calls[0][1])).toContain('(401)');
   });
 
+  it('refuses the private-key reads to an invalid key with a 401', async () => {
+    const service = new ExperimentService(config('ch_definitely_not_a_real_key'));
+    await expect(service.listExperiments()).rejects.toMatchObject({ name: 'HttpError', status: 401 });
+    await expect(service.getExperiment('anything')).rejects.toMatchObject({ name: 'HttpError', status: 401 });
+  });
+
   it('resolves experimentStatus to null for an invalid key', async () => {
     await expect(new ExperimentService(config('ch_pub_definitely_not_a_real_key')).experimentStatus('anything')).resolves.toBeNull();
   });
@@ -212,6 +218,27 @@ describePrivate('experiments against a live server, with the private key', () =>
     const { experiments, pagination } = await new ExperimentService(config(key)).listExperiments({ per: 2 });
     expect(experiments.length).toBeLessThanOrEqual(2);
     expect(pagination.per_page).toBe(2);
+  });
+
+  it('gets a listed experiment exactly as the server sends it, fields the SDK does not declare included', async () => {
+    const service = new ExperimentService(config(key));
+    const { experiments } = await service.listExperiments({ per: 1 });
+    expect(experiments).toHaveLength(1);
+    const [summary] = experiments;
+    expect(summary).not.toHaveProperty('result');
+
+    const detail = await service.getExperiment(summary.id);
+    const raw = await fetch(`${LIVE_BASE_URL}/api/v2/experiments/${summary.id}`, { headers: { 'X-API-Key': key } });
+
+    expect(raw.status).toBe(200);
+    expect(detail).toEqual(await raw.json());
+    expect(detail).toMatchObject({ id: summary.id, key: summary.key, arms: summary.arms });
+    expect(typeof detail.result).toBe('object');
+    expect(Array.isArray(detail.revisions)).toBe(true);
+  });
+
+  it('throws an HttpError carrying 404 for an unknown experiment id', async () => {
+    await expect(new ExperimentService(config(key)).getExperiment('nosuchexperiment')).rejects.toMatchObject({ status: 404 });
   });
 
   it('rejects an unknown status filter with 422', async () => {

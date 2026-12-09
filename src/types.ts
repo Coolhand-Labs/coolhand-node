@@ -1179,6 +1179,7 @@ export type ExperimentPrimaryMetric =
 export type ExperimentVerdict = 'winner' | 'equivalent' | 'inconclusive';
 export type ExperimentArmRole = 'champion' | 'challenger';
 export type ExperimentArmType = 'template' | 'metadata_tag' | 'bakeoff_champion' | 'bakeoff_challenger';
+export type ExperimentConfidence = 0.9 | 0.95 | 0.99;
 
 export interface ExperimentArm {
   key: string;
@@ -1210,6 +1211,8 @@ export interface ExperimentSummary {
   verdict: ExperimentVerdict | null;
   recommended_arm_key: string | null;
   arms: ExperimentArm[];
+  /** Fields the server adds later are kept, so they reach the caller without an SDK release. */
+  [key: string]: unknown;
 }
 
 /** One challenger of a Squishling experiment, per fingerprint. */
@@ -1223,11 +1226,73 @@ export interface ExperimentRevision {
   ended_at: string | null;
 }
 
+/**
+ * One arm's score on one metric. Fields the server adds later are kept, so they reach the caller
+ * without an SDK release.
+ */
+export interface ExperimentArmScore {
+  /** Requests (or votes, or evals) the arm was scored on. */
+  n: number;
+  /** The arm's rate or mean; `null` when `n` is 0. */
+  value: number | null;
+  /** `value` minus the champion's; `null` for the champion. */
+  delta: number | null;
+  /** z-score against the champion; `null` for the champion or untested. */
+  z: number | null;
+  /** The highest confidence level `z` reaches, or `null`. */
+  confidence: ExperimentConfidence | null;
+  /** Simulated probability this arm is the best; `null` until every arm has data. */
+  p_winner: number | null;
+  /** Why the difference wasn't tested: `needs_participants`, `needs_conversions` or `no_variance`. */
+  note: string | null;
+  [key: string]: unknown;
+}
+
+/** A score on a rate metric (`correctness_pass_rate`, `feedback`, `failures`). */
+export interface ExperimentRateScore extends ExperimentArmScore {
+  /** How many of `n` counted. */
+  conversions: number;
+}
+
+/** A score on an average metric (`correctness_score`, `cost`, `latency`). */
+export interface ExperimentAverageScore extends ExperimentArmScore {
+  mean: number | null;
+  /** Sample standard deviation. */
+  stddev: number | null;
+}
+
+/** Every metric of an evaluation, each a map of arm key to that arm's score. */
+export interface ExperimentResultMetrics {
+  /** Higher is better. */
+  correctness_pass_rate: Record<string, ExperimentRateScore>;
+  /** Like rate, higher is better. */
+  feedback: Record<string, ExperimentRateScore>;
+  /** Failure rate, lower is better. */
+  failures: Record<string, ExperimentRateScore>;
+  /** Average correctness score, higher is better. */
+  correctness_score: Record<string, ExperimentAverageScore>;
+  /** Average cost per request, lower is better. */
+  cost: Record<string, ExperimentAverageScore>;
+  /** Average latency (ms), lower is better. */
+  latency: Record<string, ExperimentAverageScore>;
+  /** A metric the server adds later. */
+  [metric: string]: Record<string, ExperimentArmScore>;
+}
+
+/**
+ * An experiment's last evaluation. The server sends `{}` until the first one has run, so `window`
+ * and `metrics` are absent until then. Fields the server adds later are kept.
+ */
+export interface ExperimentResult {
+  /** The traffic it scored. */
+  window?: { from: string; to: string };
+  metrics?: ExperimentResultMetrics;
+  [key: string]: unknown;
+}
+
 /** A single experiment with its last evaluation. */
 export interface ExperimentDetail extends ExperimentSummary {
-  // Free-form on the wire (`additionalProperties: true`): the evaluation `window` and per-metric
-  // `metrics`, whose keys depend on the experiment's arms and metrics.
-  result: Record<string, unknown>;
+  result: ExperimentResult;
   /** Oldest first; empty for experiments Squishling did not report. */
   revisions: ExperimentRevision[];
 }
