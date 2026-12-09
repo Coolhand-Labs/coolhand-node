@@ -1656,3 +1656,98 @@ export interface ExperimentEventResult {
   /** For a rejected event: field => messages. */
   errors: Record<string, string[]> | null;
 }
+
+// --- Squishling apprentice comparison ---
+
+/** How one apprentice call turned out, judged from what people did with the Ruby answer. */
+export type ApprenticeComparisonCategory =
+  | 'both_right'
+  | 'apprentice_right'
+  | 'champion_right'
+  | 'both_wrong'
+  | 'weak_negative'
+  | 'unresolved_disagreement'
+  | 'agreement_unlabelled';
+
+/** `insufficient_data` until `comparison.decisive` reaches `comparison.min_decisive`. */
+export type ApprenticeComparisonVerdict = 'insufficient_data' | 'no_difference' | 'apprentice_better' | 'champion_better';
+
+/** Filters for `ApprenticeComparisonService#getApprenticeComparison`. An unknown `category` or `workloadId` is a `422`. */
+export interface ApprenticeComparisonParams {
+  /** Workload hashid. */
+  workloadId?: string;
+  /** Start of the window. A `Date` is sent as ISO8601 UTC. Default: 30 days before `until`. */
+  since?: TimeBound;
+  /** End of the window. Default: now. Must be after `since`, at most 180 days later. */
+  until?: TimeBound;
+  /** Only list `examples` with this outcome. `summary` still covers every call. */
+  category?: ApprenticeComparisonCategory;
+  /** The answer field that is compared. Default: the first field ending in `_id`. */
+  answerKey?: string;
+  /** Page of `examples`. */
+  page?: number;
+  /** Examples per page; at most 100 (default 25). Sent as `per`. */
+  per?: number;
+}
+
+/** The paired exact sign test over calls where the two answers differed and a person's action showed who was right. */
+export interface ApprenticeComparisonResult {
+  apprentice_right: number;
+  champion_right: number;
+  /** Wording-based evidence that the apprentice was right; reported but not part of the test. */
+  legacy_apprentice_right: number;
+  /** `apprentice_right + champion_right`. */
+  decisive: number;
+  min_decisive: number;
+  p_value: number;
+  verdict: ApprenticeComparisonVerdict;
+}
+
+export interface ApprenticeComparisonSummary {
+  /** The answer field compared, or `null` when no call carried one. */
+  answer_key: string | null;
+  /** ISO 8601 UTC. */
+  window: { from: string; to: string };
+  calls: number;
+  /** Calls whose answer lacks `answer_key`, so can't be compared. */
+  calls_without_answer_key: number;
+  agreement_rate: number | null;
+  disagreements: number;
+  /** The share of disagreements a person's action settled. */
+  label_coverage: number | null;
+  /** The call cap was hit, so older calls in the window are not counted. */
+  truncated: boolean;
+  /** Calls per {@link ApprenticeComparisonCategory}. */
+  counts: Record<string, number>;
+  comparison: ApprenticeComparisonResult;
+  // The API definition leaves both breakdowns open-ended (`additionalProperties: true`).
+  by_champion_answer: Record<string, unknown>;
+  by_apprentice_confidence: Record<string, unknown>;
+}
+
+/** One apprentice call. */
+export interface ApprenticeComparisonExample {
+  /** Request log hashid. */
+  log_id: string;
+  call_id: string;
+  /** ISO 8601 UTC. */
+  created_at: string;
+  category: ApprenticeComparisonCategory;
+  agree: boolean;
+  apprentice_answer: string | null;
+  champion_answer: string | null;
+  apprentice_confidence: number | null;
+  /** The answer a person chose, when their action showed one. */
+  human_answer: string | null;
+  evidence: 'structured' | 'legacy' | null;
+  /** Feedback hashid. */
+  human_feedback_id: string | null;
+}
+
+export interface ApprenticeComparisonResponse {
+  summary: ApprenticeComparisonSummary;
+  /** One page of calls; `summary` is not paginated. */
+  examples: ApprenticeComparisonExample[];
+  /** Read from the `X-Page`/`X-Per-Page`/`X-Total-Count`/`X-Total-Pages` headers, which count `examples`. */
+  pagination: Pagination;
+}

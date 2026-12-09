@@ -693,11 +693,11 @@ API key (the public key 401s) — same as the read methods below. See
 but need a client admin's **per-user** API key rather than the client-level private key.
 
 Read methods (`searchFeedback`, `getFeedback`, `searchLogs`, `getLogContent`, `failureSummary`, `searchTemplates`,
-`getTemplate`, `listStepTemplates`, `getStepTemplate`, `listOptimizations`, `getOptimization`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
+`getTemplate`, `listStepTemplates`, `getStepTemplate`, `listOptimizations`, `getOptimization`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `getApprenticeComparison`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
 need to react to the result — a non-2xx response throws an `HttpError` with the status code
 attached; see [docs/feedback-search.md](./docs/feedback-search.md),
 [docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md), [docs/optimizations.md](./docs/optimizations.md),
-[docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) for details.
+[docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/apprentice-comparison.md](./docs/apprentice-comparison.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) for details.
 `upsertWorkload` and `upsertTemplate` also throw (invalid keys, or an `HttpError` such as `422` for a
 taken name); see [docs/declared-workloads.md](./docs/declared-workloads.md).
 The experiment reads and writes (`listExperiments`, `getExperiment`, `getExperimentByKey`,
@@ -723,6 +723,7 @@ see [docs/experiments.md](./docs/experiments.md).
 - **[Reading Logs (Search + Get Content)](./docs/log-search.md)** - Search logged requests and fetch full input/output content using the private API key.
 - **[Reading Workloads (Search)](./docs/workload-search.md)** - List workloads with cost and performance metrics using the private API key.
 - **[Reading Realized Savings](./docs/savings.md)** - Get what switching templates or models has saved you, in total and per workload, using the private API key.
+- **[Comparing a Squishling Apprentice](./docs/apprentice-comparison.md)** - Compare an apprentice LLM with its Ruby champion from what people did with the champion's answers, using the private API key.
 - **[Reading Templates (Search + Get)](./docs/template-search.md)** - Search LLM request templates and fetch a single one, prompt patterns included, using the private API key.
 - **[Reading Step Templates (List + Get)](./docs/step-templates.md)** - List the skills and recurring steps detected in captured agent sessions, with run and efficiency metrics, using the private API key.
 - **[Reading Optimizations (List + Get)](./docs/optimizations.md)** - List and fetch Coolhand's optimization recommendations, including how each was completed or dismissed, using the private API key.
