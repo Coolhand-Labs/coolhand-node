@@ -1,5 +1,5 @@
 import { ExperimentService, ExperimentServiceConfig } from '../src/services/ExperimentService';
-import { ExperimentDetail, ExperimentResult, ExperimentStatusInfo, UpdateExperimentParams } from '../src/types';
+import { ExperimentArmLive, ExperimentDetail, ExperimentResult, ExperimentStatusInfo, UpdateExperimentParams } from '../src/types';
 
 const originalFetch = (global as any).fetch;
 
@@ -17,6 +17,20 @@ function mockFetch(...responses: any[]): jest.Mock {
 
 function newService(overrides: Partial<ExperimentServiceConfig> = {}): ExperimentService {
   return new ExperimentService({ apiKey: 'private-key-123', silent: true, ...overrides });
+}
+
+function buildLive(overrides: Partial<ExperimentArmLive> = {}): ExperimentArmLive {
+  return {
+    as_of: '2026-12-09T14:02:31Z',
+    exposures: 120,
+    first_exposure_at: '2026-12-01T09:20:00Z',
+    latest_exposure_at: '2026-12-09T13:59:12Z',
+    calls: 118,
+    failures: 3,
+    cost: { n: 112, total: 0.4704, mean: 0.0042, coverage: 0.9739 },
+    latency_ms: { n: 115, total: 212750, mean: 1850, coverage: 1 },
+    ...overrides
+  };
 }
 
 function buildDetail(overrides: Partial<ExperimentDetail> = {}): ExperimentDetail {
@@ -38,7 +52,7 @@ function buildDetail(overrides: Partial<ExperimentDetail> = {}): ExperimentDetai
     recommended_arm_key: null,
     arms: [
       { key: 'champion', name: 'champion', role: 'champion', arm_type: 'metadata_tag', template_id: null,
-        declared: { experiment: { key: 'TicketTriage#call/haiku_is_enough', arm: 'champion' } } }
+        declared: { experiment: { key: 'TicketTriage#call/haiku_is_enough', arm: 'champion' } }, live: buildLive() }
     ],
     result: {},
     revisions: [
@@ -125,6 +139,31 @@ describe('ExperimentService', () => {
       expect(init.headers['X-API-Key']).toBe('private-key-123');
     });
 
+    it('sends q to search the key and name, alongside the other filters', async () => {
+      const fetchMock = mockFetch(response([]));
+
+      await newService().listExperiments({ q: 'haiku', status: 'running' });
+
+      expect(Object.fromEntries(new URL(fetchMock.mock.calls[0][0]).searchParams)).toEqual({ q: 'haiku', status: 'running' });
+    });
+
+    it('encodes q', async () => {
+      const fetchMock = mockFetch(response([]));
+      await newService().listExperiments({ q: 'a b&c#d' });
+      expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('q')).toBe('a b&c#d');
+    });
+
+    it('leaves the arms of a listed experiment without live', async () => {
+      const { arms } = buildDetail();
+      const summary = { ...buildDetail(), arms: arms.map(({ live: _live, ...arm }) => arm) };
+      mockFetch(response([summary]));
+
+      const { experiments } = await newService().listExperiments();
+
+      expect(experiments).toEqual([summary]);
+      expect(experiments[0].arms[0]).not.toHaveProperty('live');
+    });
+
     it('sends no query string without params', async () => {
       const fetchMock = mockFetch(response([]));
       await newService().listExperiments();
@@ -172,6 +211,56 @@ describe('ExperimentService', () => {
       );
       expect(result.metrics?.correctness_pass_rate.champion.conversions).toBe(352);
       expect(result.metrics?.cost.challenger).toMatchObject({ mean: 0.0009, stddev: 0.0003, confidence: 0.99, p_winner: 1 });
+    });
+
+    it('returns each arm\'s live traffic', async () => {
+      const live = buildLive();
+      mockFetch(response(buildDetail({
+        arms: [{ ...buildDetail().arms[0], live }]
+      })));
+
+      const { arms } = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(arms[0].live).toEqual(live);
+      expect(arms[0].live.cost).toEqual({ n: 112, total: 0.4704, mean: 0.0042, coverage: 0.9739 });
+      expect(arms[0].live.latency_ms.mean).toBe(1850);
+    });
+
+    it('keeps the nullable live fields as null', async () => {
+      const live = buildLive({
+        exposures: null,
+        first_exposure_at: null,
+        latest_exposure_at: null,
+        calls: 0,
+        failures: 0,
+        cost: { n: 0, total: null, mean: null, coverage: null },
+        latency_ms: { n: 0, total: null, mean: null, coverage: null }
+      });
+      mockFetch(response(buildDetail({ arms: [{ ...buildDetail().arms[0], live }] })));
+
+      const { arms } = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(arms[0].live).toEqual(live);
+      expect(arms[0].live.exposures).toBeNull();
+      expect(arms[0].live.cost.coverage).toBeNull();
+    });
+
+    it('keeps zero exposures distinct from null', async () => {
+      mockFetch(response(buildDetail({ arms: [{ ...buildDetail().arms[0], live: buildLive({ exposures: 0 }) }] })));
+      const { arms } = await newService().getExperiment('xwjm0lgsdmy4');
+      expect(arms[0].live.exposures).toBe(0);
+    });
+
+    it('keeps fields the definition does not declare on live and on its cost and latency', async () => {
+      const live = { ...buildLive(), p95_ms: 4100, cost: { ...buildLive().cost, currency: 'USD' } };
+      const body = buildDetail({ arms: [{ ...buildDetail().arms[0], live }] });
+      mockFetch(response(body));
+
+      const { arms } = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(arms[0].live).toEqual(live);
+      expect(arms[0].live.p95_ms).toBe(4100);
+      expect(arms[0].live.cost.currency).toBe('USD');
     });
 
     it('returns an empty result for an experiment not evaluated yet', async () => {

@@ -68,6 +68,8 @@ the endpoint's own Ransack-backed search, not in place of it; `sort` below reach
 | `sourceApiResult` | `string` | Filter by result status: `success`, `failed`, `operational`, `unsupported_api`, or `ingest_error`. Applied as a plain equality filter — a log with a `null` result (also generally "successful") won't match `sourceApiResult: 'success'`. Not related to `unmatchedOnly`, which filters on template assignment, not result status |
 | `sourceApplication` | `string` | Exact match against `source_application` |
 | `projectPath` | `string` | Exact match against `metadata.project_path` |
+| `experimentKey` | `string` | Only logs tagged into this A/B test (`metadata.coolhand_declared.experiment_key`) |
+| `experimentArm` | `string` | Only logs tagged into this experiment arm (`metadata.coolhand_declared.arm`). Without `experimentKey` it matches that arm in every experiment |
 | `unmatchedOnly` | `boolean` | Only return logs with no assigned template |
 | `daysBack` | `number` | Limit to logs created in the last N days. Unrestricted when omitted — there's no implicit default. A non-positive value (e.g. `0`) is rejected with a 422, not treated as "unrestricted". Ignored when `since` or `until` is given |
 | `since` | `Date \| string` | Lower bound (inclusive) on `created_at`. A `Date` is sent as ISO8601 UTC; a string is sent as-is (no offset means UTC, a date alone is midnight UTC). A `+hh:mm` offset is URL-encoded for you. Malformed, or not before `until`: `422` |

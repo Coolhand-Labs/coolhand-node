@@ -511,6 +511,11 @@ export interface SearchLogsParams {
   sourceApplication?: string;
   /** Exact match against `metadata.project_path`. */
   projectPath?: string;
+  /** Only logs tagged into this A/B test (`metadata.coolhand_declared.experiment_key`). */
+  experimentKey?: string;
+  /** Only logs tagged into this experiment arm (`metadata.coolhand_declared.arm`). Without
+   *  `experimentKey` it matches that arm in every experiment. */
+  experimentArm?: string;
   /** Limit to logs created in the last N days. Unrestricted when omitted — there's no implicit default.
    *  Ignored when `since` or `until` is given. */
   daysBack?: number;
@@ -1212,6 +1217,47 @@ export interface ExperimentArm {
   declared: { experiment: { key: string; arm: string } } | null;
 }
 
+/**
+ * What one metric of {@link ExperimentArmLive} counted. Fields the server adds later are kept, so
+ * they reach the caller without an SDK release.
+ */
+export interface ExperimentLiveStat {
+  /** Calls counted: successful ones with a price (cost) or a latency. */
+  n: number;
+  /** Sum over those calls; `null` when there are none. */
+  total: number | null;
+  mean: number | null;
+  /** Share (0 to 1) of the arm's successful calls that carry the value, so a gap in what was
+   *  captured shows here; `null` when there are no successful calls. */
+  coverage: number | null;
+  [key: string]: unknown;
+}
+
+/**
+ * An arm's traffic so far, counted from its logs the way the next score will count them. Only the
+ * experiment detail carries it, not the list. Fields the server adds later are kept.
+ */
+export interface ExperimentArmLive {
+  /** When this was computed. */
+  as_of: string;
+  /** Exposures Squishling reported for the arm; `null` unless the experiment comes from
+   *  Squishling, and `0` means registered but none received yet. */
+  exposures: number | null;
+  first_exposure_at: string | null;
+  latest_exposure_at: string | null;
+  /** The arm's logs as the score counts them: inside the window, or a bakeoff's whole sample. */
+  calls: number;
+  failures: number;
+  cost: ExperimentLiveStat;
+  latency_ms: ExperimentLiveStat;
+  [key: string]: unknown;
+}
+
+/** An arm as the experiment detail returns it. */
+export interface ExperimentDetailArm extends ExperimentArm {
+  live: ExperimentArmLive;
+}
+
 /** One experiment as {@link ListExperimentsResponse} lists it. Timestamps are ISO 8601 UTC. */
 export interface ExperimentSummary {
   /** Experiment hashid. */
@@ -1312,6 +1358,7 @@ export interface ExperimentResult {
 
 /** A single experiment with its last evaluation. */
 export interface ExperimentDetail extends ExperimentSummary {
+  arms: ExperimentDetailArm[];
   result: ExperimentResult;
   /** Oldest first; empty for experiments Squishling did not report. */
   revisions: ExperimentRevision[];
@@ -1339,6 +1386,8 @@ export interface ListExperimentsParams {
   kind?: ExperimentKind;
   /** Workload hashid. */
   workloadId?: string;
+  /** Case-insensitive substring match against the key or name; blank is ignored. */
+  q?: string;
   page?: number;
   /** At most 100 (default 25). */
   per?: number;

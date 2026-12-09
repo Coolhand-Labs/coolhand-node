@@ -235,6 +235,52 @@ describePrivate('experiments against a live server, with the private key', () =>
     expect(Array.isArray(detail.revisions)).toBe(true);
   });
 
+  it('searches the list with q, and leaves live off the listed arms', async () => {
+    const service = new ExperimentService(config(key));
+    const { experiments: [summary] } = await service.listExperiments({ per: 1 });
+    if (!summary) { throw new Error('The live client has no experiments to read; this test does not create one.'); }
+
+    const { experiments } = await service.listExperiments({ q: summary.key.toUpperCase() });
+    expect(experiments.map((experiment) => experiment.id)).toContain(summary.id);
+    for (const arm of experiments.flatMap((experiment) => experiment.arms)) {
+      expect(arm).not.toHaveProperty('live');
+    }
+
+    const { experiments: none } = await service.listExperiments({ q: `no-such-experiment-${randomBytes(6).toString('hex')}` });
+    expect(none).toEqual([]);
+  });
+
+  it('returns each arm\'s live traffic on the detail view, by id and by key', async () => {
+    const service = new ExperimentService(config(key));
+    const { experiments: [summary] } = await service.listExperiments({ per: 1 });
+    if (!summary) { throw new Error('The live client has no experiments to read; this test does not create one.'); }
+
+    for (const detail of [await service.getExperiment(summary.id), await service.getExperimentByKey(summary.key)]) {
+      expect(detail.arms.length).toBeGreaterThan(0);
+      for (const { live } of detail.arms) {
+        expect(typeof live.as_of).toBe('string');
+        expect(live.exposures === null || typeof live.exposures === 'number').toBe(true);
+        expect(typeof live.calls).toBe('number');
+        expect(typeof live.failures).toBe('number');
+        for (const stat of [live.cost, live.latency_ms]) {
+          expect(typeof stat.n).toBe('number');
+          for (const value of [stat.total, stat.mean, stat.coverage]) {
+            expect(value === null || typeof value === 'number').toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it('filters logs by experiment_key and experiment_arm', async () => {
+    const logging = new LoggingService({ ...config(key), silent: true });
+    const unknownKey = freshKey();
+
+    await expect(logging.searchLogs({ experimentKey: unknownKey })).resolves.toMatchObject({ logs: [] });
+    await expect(logging.searchLogs({ experimentKey: unknownKey, experimentArm: 'challenger' })).resolves.toMatchObject({ logs: [] });
+    await expect(logging.searchLogs({ experimentArm: `no-such-arm-${randomBytes(6).toString('hex')}` })).resolves.toMatchObject({ logs: [] });
+  });
+
   it('throws an HttpError carrying 404 for an unknown experiment id', async () => {
     await expect(new ExperimentService(config(key)).getExperiment('nosuchexperiment')).rejects.toMatchObject({ status: 404 });
   });
