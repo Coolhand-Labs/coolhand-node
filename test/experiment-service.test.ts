@@ -161,7 +161,8 @@ describe('ExperimentService', () => {
       const { experiments } = await newService().listExperiments();
 
       expect(experiments).toEqual([summary]);
-      expect(experiments[0].arms[0]).not.toHaveProperty('live');
+      // @ts-expect-error `live` is on the detail view only, so a listed arm does not declare it.
+      expect(experiments[0].arms[0].live).toBeUndefined();
     });
 
     it('sends no query string without params', async () => {
@@ -329,6 +330,24 @@ describe('ExperimentService', () => {
       const fetchMock = mockFetch();
       await expect(newService().getExperimentByKey(key)).rejects.toThrow(/^getExperimentByKey: key /);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('live traffic on every detail-shaped response', () => {
+    it('is on what getExperimentByKey, registerExperiment and updateExperiment return', async () => {
+      const detail = buildDetail({ arms: [{ ...buildDetail().arms[0], live: buildLive({ calls: 7 }) }] });
+      mockFetch(response(detail), response(detail, { status: 201 }), response(detail));
+      const service = newService();
+
+      const byKey = await service.getExperimentByKey('TicketTriage#call/haiku_is_enough');
+      const registered = await service.registerExperiment({
+        key: 'k', name: 'n', evaluate_at: '2026-12-21T00:00:00Z', arms: [{ key: 'a', role: 'champion' }, { key: 'b', role: 'challenger' }]
+      });
+      const updated = await service.updateExperiment('xwjm0lgsdmy4', { name: 'n2' });
+
+      expect(byKey.arms[0].live.calls).toBe(7);
+      expect(registered?.arms[0].live.calls).toBe(7);
+      expect(updated?.arms[0].live.calls).toBe(7);
     });
   });
 

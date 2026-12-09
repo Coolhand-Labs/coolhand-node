@@ -13,7 +13,7 @@ import { ExperimentEventService } from '../../src/services/ExperimentEventServic
 import { ExperimentService } from '../../src/services/ExperimentService';
 import { LoggingService } from '../../src/services/LoggingService';
 import { withContext } from '../../src/utils/declared-context';
-import { CoolhandCallData, ExperimentExposureEvent, ExperimentRegisteredEvent } from '../../src/types';
+import { CoolhandCallData, ExperimentDetail, ExperimentExposureEvent, ExperimentRegisteredEvent } from '../../src/types';
 
 const baseUrl = process.env.COOLHAND_LIVE_BASE_URL;
 const ingestKey = process.env.COOLHAND_LIVE_INGEST_KEY;
@@ -229,7 +229,12 @@ describePrivate('experiments against a live server, with the private key', () =>
     const raw = await fetch(`${LIVE_BASE_URL}/api/v2/experiments/${summary.id}`, { headers: { 'X-API-Key': key } });
 
     expect(raw.status).toBe(200);
-    expect(detail).toEqual(await raw.json());
+    // `live` is recomputed on every read (`as_of`, and its counts as logs arrive), so two reads differ.
+    const withoutLive = (experiment: ExperimentDetail) => ({
+      ...experiment,
+      arms: experiment.arms.map(({ live: _live, ...arm }) => arm)
+    });
+    expect(withoutLive(detail)).toEqual(withoutLive(await raw.json()));
     expect(detail).toMatchObject({ id: summary.id, key: summary.key, arms: summary.arms });
     expect(typeof detail.result).toBe('object');
     expect(Array.isArray(detail.revisions)).toBe(true);
