@@ -77,8 +77,8 @@ without an SDK update.
 
 ### Live traffic per arm
 
-On the detail view (`getExperiment`, `getExperimentByKey`, and what `registerExperiment` and
-`updateExperiment` return) every arm has a `live` object: its traffic so far, counted from its logs
+On the detail view (`getExperiment`, `getExperimentByKey` with the private key, and what
+`registerExperiment` and `updateExperiment` return) every arm has a `live` object: its traffic so far, counted from its logs
 the way the next score will count them. The list does not carry it.
 
 ```ts
