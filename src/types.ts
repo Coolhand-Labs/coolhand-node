@@ -1265,7 +1265,7 @@ export interface ExperimentAverageScore extends ExperimentArmScore {
 export interface ExperimentResultMetrics {
   /** Higher is better. */
   correctness_pass_rate: Record<string, ExperimentRateScore>;
-  /** Like rate, higher is better. */
+  /** Share of feedback that is positive, higher is better. */
   feedback: Record<string, ExperimentRateScore>;
   /** Failure rate, lower is better. */
   failures: Record<string, ExperimentRateScore>;
@@ -1276,7 +1276,7 @@ export interface ExperimentResultMetrics {
   /** Average latency (ms), lower is better. */
   latency: Record<string, ExperimentAverageScore>;
   /** A metric the server adds later. */
-  [metric: string]: Record<string, ExperimentArmScore>;
+  [metric: string]: Record<string, ExperimentArmScore> | undefined;
 }
 
 /**

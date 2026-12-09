@@ -60,9 +60,9 @@ value (on the arm in the response) as the experiment tag on its calls; see below
 traffic it scored and, in `metrics`, every metric as a map of arm key to that arm's score:
 
 ```ts
-const { result, verdict, recommended_arm_key } = await coolhand.getExperiment(id);
+const { result } = await coolhand.getExperiment(id);
 for (const [metric, arms] of Object.entries(result.metrics ?? {})) {
-  for (const [arm, score] of Object.entries(arms)) {
+  for (const [arm, score] of Object.entries(arms ?? {})) {
     console.log(metric, arm, score.value, score.delta, score.confidence, score.p_winner, score.note);
   }
 }

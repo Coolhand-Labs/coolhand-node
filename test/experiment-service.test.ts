@@ -205,7 +205,7 @@ describe('ExperimentService', () => {
       expect(experiment.assessment).toEqual({ opinion: 'keep_running' });
       expect(experiment.result.checks).toEqual([{ name: 'sample_ratio', ok: true }]);
       expect(experiment.result.metrics?.cost.champion.interval).toEqual([0.0041, 0.0043]);
-      expect(experiment.result.metrics?.agreement_rate.challenger.value).toBe(0.75);
+      expect(experiment.result.metrics?.agreement_rate?.challenger.value).toBe(0.75);
     });
 
     it('does not reject enum values it does not know', async () => {

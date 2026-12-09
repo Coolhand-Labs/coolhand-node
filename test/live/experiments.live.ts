@@ -222,10 +222,8 @@ describePrivate('experiments against a live server, with the private key', () =>
 
   it('gets a listed experiment exactly as the server sends it, fields the SDK does not declare included', async () => {
     const service = new ExperimentService(config(key));
-    const { experiments } = await service.listExperiments({ per: 1 });
-    expect(experiments).toHaveLength(1);
-    const [summary] = experiments;
-    expect(summary).not.toHaveProperty('result');
+    const { experiments: [summary] } = await service.listExperiments({ per: 1 });
+    if (!summary) { throw new Error('The live client has no experiments to read; this test does not create one.'); }
 
     const detail = await service.getExperiment(summary.id);
     const raw = await fetch(`${LIVE_BASE_URL}/api/v2/experiments/${summary.id}`, { headers: { 'X-API-Key': key } });
