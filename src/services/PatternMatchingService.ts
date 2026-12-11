@@ -38,6 +38,17 @@ function isWildcardOnlyDomain(domain: string): boolean {
   return /^[*.\s]*$/.test(domain);
 }
 
+// A wildcard domain becomes a regex whose `*` is `[a-z0-9-]+`; where the literal text between stars
+// also fits that class (e.g. `*-*-*.example.com`) the regex backtracks polynomially, with a degree
+// that grows with the number of stars. Bound both ends: a DNS name is at most 253 characters, and a
+// domain with more than a few wildcard labels is not a realistic provider host.
+const MAX_HOSTNAME_LENGTH = 253;
+const MAX_DOMAIN_WILDCARDS = 3;
+
+function wildcardCount(domain: string): number {
+  return (domain.replace(/\*+/g, '*').match(/\*/g) ?? []).length;
+}
+
 // Canonical path used for `paths`/`requiresPathMatch` matching, so a request can't dodge (or
 // spuriously trigger) a match by how its path is spelled. `URL` already normalizes URL-derived
 // pathnames but `http.request({ path })` reaches us verbatim, so both go through here: the query
@@ -204,12 +215,17 @@ export class PatternMatchingService {
           if (!this.silent) { console.warn(`⚠️  Coolhand: ignoring domain "${domain}" in "${pattern.name}" (${sourceFile}) — it would match every host`); }
           return false;
         }
+        if (typeof domain === 'string' && wildcardCount(domain) > MAX_DOMAIN_WILDCARDS) {
+          if (!this.silent) { console.warn(`⚠️  Coolhand: ignoring domain "${domain}" in "${pattern.name}" (${sourceFile}) — more than ${MAX_DOMAIN_WILDCARDS} wildcards`); }
+          return false;
+        }
         return true;
       });
       // An empty path string is a substring of every pathname, so it would match every request.
+      // For a pattern that matches by path across domains, a path of only slashes (`/`) is too.
       const paths = pattern.paths?.filter((entry) => {
-        if (entry === '') {
-          if (!this.silent) { console.warn(`⚠️  Coolhand: ignoring empty path in "${pattern.name}" (${sourceFile}) — it would match every request`); }
+        if (entry === '' || (pattern.allowPathMatchAcrossDomains === true && /^\/+$/.test(entry))) {
+          if (!this.silent) { console.warn(`⚠️  Coolhand: ignoring path "${entry}" in "${pattern.name}" (${sourceFile}) — it would match every request`); }
           return false;
         }
         return true;
@@ -247,7 +263,7 @@ export class PatternMatchingService {
 
   private hostnameMatchesDomain(hostname: string, domain: string): boolean {
     if (domain.includes('*')) {
-      return !isWildcardOnlyDomain(domain) && this.wildcardDomainRegex(domain).test(hostname);
+      return hostname.length <= MAX_HOSTNAME_LENGTH && !isWildcardOnlyDomain(domain) && this.wildcardDomainRegex(domain).test(hostname);
     }
     // `hostname` is already lowercased by findDomainMatch; lowercase the configured domain too
     // so a custom pattern written as `API.Example.com` keeps matching.

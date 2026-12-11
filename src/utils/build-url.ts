@@ -19,7 +19,9 @@ export function buildRequestURL(options: CoolhandRequestOptions | string | URL, 
     return options.toString();
   }
 
-  if (options.href) { return options.href; }
+  // typeof: Node ignores a non-string `href` (e.g. a URL object), and returning one would throw in
+  // URL-matching code that expects a string, inside the host app's request.
+  if (typeof options.href === 'string' && options.href) { return options.href; }
 
   const hostname = formatHostForUrl(options.hostname || options.host || 'unknown');
   // String(): Node tolerates non-string paths (coerced via toString); a bare .startsWith would throw

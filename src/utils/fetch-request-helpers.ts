@@ -49,7 +49,8 @@ export function getFetchURL(url: string | URL | Request): string {
 }
 
 export function getFetchMethod(url: string | URL | Request, options: RequestInit): string {
-  return options.method || (isRequestLike(url) ? url.method : 'GET');
+  // String(): native fetch coerces a non-string `init.method`; a bare `.toUpperCase()` downstream would throw.
+  return String(options.method || (isRequestLike(url) ? url.method : 'GET'));
 }
 
 export function getFetchHeaders(url: string | URL | Request, options: RequestInit): Record<string, any> {
