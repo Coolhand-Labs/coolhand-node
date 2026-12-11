@@ -946,6 +946,163 @@ export interface ListReferencedFileSessionsResponse {
   pagination: Pagination;
 }
 
+export type OptimizationStatus = 'draft' | 'proposed' | 'dismissed' | 'completed' | 'queued';
+
+export type OptimizationType =
+  | 'improvement'
+  | 'suggestion'
+  | 'setup'
+  | 'error_fix'
+  | 'operational'
+  | 'wildcard_report';
+
+export type OptimizationCategory =
+  | 'cost_reduction'
+  | 'quality_improvement'
+  | 'maintenance'
+  | 'feature_suggestion'
+  | 'best_practices'
+  | 'model_deprecation'
+  | 'system_one_migration'
+  | 'task_decomposition'
+  | 'runtime_tool_install';
+
+/**
+ * How a completed optimization was completed: `detected` = seen in LLM traffic; `fixed_by_client` =
+ * an agent or person reported it, or the fix was found already merged in the client's repository;
+ * `merged_change_suggestion` = a Coolhand change suggestion was merged; `manual` = completed by hand.
+ */
+export type OptimizationCompletionSource =
+  | 'detected'
+  | 'fixed_by_client'
+  | 'merged_change_suggestion'
+  | 'manual';
+
+export type OptimizationSortBy = 'impact_desc' | 'complexity_asc' | 'created_at_desc';
+
+/** A person (`user`) or Coolhand staff member (`coolhand`) named on an optimization. */
+export interface OptimizationPerson {
+  name: string;
+  type: 'user' | 'coolhand';
+}
+
+/** Who said they are working on a proposed optimization. Only a hint: check `stale` before relying on it. */
+export interface OptimizationAssignment {
+  assigned_to: OptimizationPerson;
+  /** ISO-8601 UTC. */
+  assigned_at: string;
+  days_ago: number;
+  /** True once the assignment has gone unresolved for 7 days or more. */
+  stale: boolean;
+  work_item_url?: string;
+}
+
+/**
+ * An annotation that needs a reviewer's attention. Only `kind`, `message` and `created_at` are
+ * always there; the rest depend on `kind` and are absent otherwise. `cross_workload_link` (feedback
+ * linked from a different workload) carries `reason`, `feedback_ids` and `feedback_workload_ids`;
+ * `pr_closed_unmerged` carries `pr_url`. The server may add kinds, so do not assume the set is closed.
+ */
+export interface OptimizationWarning {
+  kind: string;
+  message: string;
+  /** ISO-8601 UTC. */
+  created_at: string;
+  reason?: string;
+  /** Feedback hashids. */
+  feedback_ids?: string[];
+  /** Workload hashids. */
+  feedback_workload_ids?: string[];
+  pr_url?: string;
+}
+
+// An optimization as rendered by GET /api/v2/optimizations. The first block is always present
+// (the nullable ones are `null`, never absent); every field after it is OMITTED from the JSON, never
+// `null`, when it does not apply, so it is optional here rather than nullable.
+export interface Optimization {
+  /** Hashid. */
+  id: string;
+  title: string;
+  status: OptimizationStatus;
+  optimization_type: OptimizationType;
+  category: OptimizationCategory | null;
+  /** `low_complexity`, `medium_complexity` or `high_complexity`. */
+  complexity: string | null;
+  /** `low_impact`, `medium_impact` or `high_impact`. */
+  impact: string | null;
+  client_name: string | null;
+  /** Template hashid. */
+  template_id: string | null;
+  template_name: string | null;
+  workload_name: string | null;
+  /** ISO-8601 UTC. */
+  created_at: string;
+
+  optimization_thesis?: string;
+  dismissal_explanation?: string;
+  /** `not_relevant`, `already_done`, `wrong_analysis`, `insufficient_context`, `too_risky`, `not_now` or `other`. */
+  reason_code?: string;
+  dismissed_by?: OptimizationPerson;
+  reopen_explanation?: string;
+  /** ISO-8601 UTC. */
+  reopened_at?: string;
+  warnings?: OptimizationWarning[];
+  /** Pull or merge request number, once one is linked (with `pr_url`). */
+  pr_number?: number;
+  pr_url?: string;
+  /** Only on a proposed optimization someone has said they are working on. */
+  assignment?: OptimizationAssignment;
+  /** Only while `status` is `completed`. */
+  work_item_url?: string;
+  completion_note?: string;
+  completed_by?: OptimizationPerson;
+  /** Only while `status` is `completed`. */
+  completion_source?: OptimizationCompletionSource;
+  /** ISO-8601 UTC. Only while `status` is `completed`. */
+  completed_at?: string;
+  /** ISO-8601 UTC. Only while `status` is `dismissed`. */
+  dismissed_at?: string;
+}
+
+// GET /api/v2/optimizations/{id}: the list shape plus the agent brief.
+export interface OptimizationDetail extends Optimization {
+  /** Markdown brief. Only on `getOptimization`, and only while `status` is `proposed`. */
+  agent_instructions?: string;
+}
+
+// Filters for listOptimizations, applied by GET /api/v2/optimizations. There is deliberately no
+// `clientId`: the client is always derived from the authenticating API key.
+export interface ListOptimizationsParams {
+  status?: OptimizationStatus;
+  optimizationType?: OptimizationType;
+  category?: OptimizationCategory;
+  /** Template hashid. One that belongs to another client is a 404. */
+  templateId?: string;
+  /** Workload hashid — optimizations on templates in that workload. One that belongs to another client is a 404. */
+  workloadId?: string;
+  /** Hashid — only this optimization. One that belongs to another client is a 404. */
+  optimizationId?: string;
+  /** Case-insensitive substring match against title, analysis or plan. */
+  search?: string;
+  /** Created (or reopened) within this many days. */
+  daysBack?: number;
+  /** Defaults to `impact_desc` (highest impact first) server-side. */
+  sortBy?: OptimizationSortBy;
+  /** Page number, 1-based. */
+  page?: number;
+  /** Page size (default 25, max 100 — enforced server-side; `per_page` is accepted on the wire as
+   *  an alias but this SDK only sends `per`, same as searchLogs/searchTemplates). */
+  per?: number;
+}
+
+// listOptimizations' backing endpoint renders a bare array on the wire and always sends
+// X-Page/X-Per-Page/X-Total-Count/X-Total-Pages, read into the same Pagination shape as the other
+// list methods.
+export interface ListOptimizationsResponse {
+  optimizations: Optimization[];
+  pagination: Pagination;
+}
+
 // Optional note attached to a feedback link. Length-limited server-side (422 if too long).
 export interface LinkFeedbackOptions {
   note?: string | null;

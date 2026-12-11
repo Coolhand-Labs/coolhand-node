@@ -6,6 +6,7 @@ export { FeedbackService, type FeedbackServiceConfig } from './FeedbackService.j
 export { TemplateService, type TemplateServiceConfig } from './TemplateService.js';
 export { StepTemplateService, type StepTemplateServiceConfig } from './StepTemplateService.js';
 export { OptimizationFeedbackLinkService, type OptimizationFeedbackLinkServiceConfig } from './OptimizationFeedbackLinkService.js';
+export { OptimizationService, type OptimizationServiceConfig } from './OptimizationService.js';
 export { WorkloadService, type WorkloadServiceConfig } from './WorkloadService.js';
 export { SavingsService, type SavingsServiceConfig } from './SavingsService.js';
 export { LlmReferenceService, type LlmReferenceServiceConfig } from './LlmReferenceService.js';

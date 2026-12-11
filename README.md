@@ -319,6 +319,22 @@ stepTemplate.metrics?.notes;
 
 See [docs/step-templates.md](./docs/step-templates.md) for the parameters, `metrics` fields and errors.
 
+## Reading Optimizations
+
+`listOptimizations` and `getOptimization` read Coolhand's recommendations for cheaper, faster or
+better prompts and workflows, including how each one ended (`completion_source`, `completed_at`,
+`dismissed_at`). Read-only; they need your **private** API key:
+
+```typescript
+const { optimizations, pagination } = await coolhand.listOptimizations({ status: 'completed' });
+optimizations[0].completion_source; // 'detected' | 'fixed_by_client' | 'merged_change_suggestion' | 'manual'
+
+const optimization = await coolhand.getOptimization(optimizations[0].id);
+```
+
+Fields that do not apply to an optimization are absent, not `null`. See
+[docs/optimizations.md](./docs/optimizations.md) for the parameters, fields and errors.
+
 ## Reading Workloads and Cost Metrics
 
 `searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and
@@ -677,10 +693,10 @@ API key (the public key 401s) — same as the read methods below. See
 but need a client admin's **per-user** API key rather than the client-level private key.
 
 Read methods (`searchFeedback`, `getFeedback`, `searchLogs`, `getLogContent`, `failureSummary`, `searchTemplates`,
-`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
+`getTemplate`, `listStepTemplates`, `getStepTemplate`, `listOptimizations`, `getOptimization`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
 need to react to the result — a non-2xx response throws an `HttpError` with the status code
 attached; see [docs/feedback-search.md](./docs/feedback-search.md),
-[docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md),
+[docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md), [docs/optimizations.md](./docs/optimizations.md),
 [docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) for details.
 `upsertWorkload` and `upsertTemplate` also throw (invalid keys, or an `HttpError` such as `422` for a
 taken name); see [docs/declared-workloads.md](./docs/declared-workloads.md).
@@ -709,6 +725,7 @@ see [docs/experiments.md](./docs/experiments.md).
 - **[Reading Realized Savings](./docs/savings.md)** - Get what switching templates or models has saved you, in total and per workload, using the private API key.
 - **[Reading Templates (Search + Get)](./docs/template-search.md)** - Search LLM request templates and fetch a single one, prompt patterns included, using the private API key.
 - **[Reading Step Templates (List + Get)](./docs/step-templates.md)** - List the skills and recurring steps detected in captured agent sessions, with run and efficiency metrics, using the private API key.
+- **[Reading Optimizations (List + Get)](./docs/optimizations.md)** - List and fetch Coolhand's optimization recommendations, including how each was completed or dismissed, using the private API key.
 - **[Reading Referenced Files (Search + Sessions)](./docs/llm-reference-search.md)** - Search files your logged requests reference, and drill down to the individual sessions for one file, using the private API key.
 - **[Reading the Help Center (Search + Get + Categories)](./docs/help-center.md)** - Search and read Coolhand's help center articles, with no API key required.
 - **[Linking Feedback to an Optimization](./docs/feedback-links.md)** - Attach feedback to an optimization as evidence, singly or in bulk, using the private API key.
