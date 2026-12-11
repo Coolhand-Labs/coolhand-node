@@ -15,3 +15,4 @@ export { ClientFileService, type ClientFileServiceConfig } from './ClientFileSer
 export { HelpCenterDocsService, type HelpCenterDocsServiceConfig } from './HelpCenterDocsService.js';
 export { ExperimentService, type ExperimentServiceConfig } from './ExperimentService.js';
 export { ExperimentEventService, type ExperimentEventServiceConfig } from './ExperimentEventService.js';
+export { ApprenticeComparisonService, type ApprenticeComparisonServiceConfig } from './ApprenticeComparisonService.js';

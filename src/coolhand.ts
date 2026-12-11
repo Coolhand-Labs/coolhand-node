@@ -1,4 +1,4 @@
-import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams, ListOptimizationsParams, ListOptimizationsResponse, OptimizationDetail } from './types.js';
+import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams, ListOptimizationsParams, ListOptimizationsResponse, OptimizationDetail, ApprenticeComparisonParams, ApprenticeComparisonResponse } from './types.js';
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { RequestMonitoringService } from './services/RequestMonitoringService.js';
 import { LoggingService } from './services/LoggingService.js';
@@ -14,6 +14,7 @@ import { LlmReferenceService } from './services/LlmReferenceService.js';
 import { HelpCenterDocsService } from './services/HelpCenterDocsService.js';
 import { ExperimentService } from './services/ExperimentService.js';
 import { ExperimentEventService } from './services/ExperimentEventService.js';
+import { ApprenticeComparisonService } from './services/ApprenticeComparisonService.js';
 import { DEFAULT_EXCLUDE_API_PATTERNS } from './default-exclude-api-patterns.js';
 import { warnOnGlobLikePatterns } from './utils/exclude-patterns.js';
 import { formatErrorMessage } from './utils/format-error.js';
@@ -34,6 +35,7 @@ export class Coolhand {
   private optimizationFeedbackLinkService: OptimizationFeedbackLinkService;
   private experimentService: ExperimentService;
   private experimentEventService: ExperimentEventService;
+  private apprenticeComparisonService: ApprenticeComparisonService;
   private silent: boolean;
 
   constructor(options: CoolhandOptions) {
@@ -83,6 +85,7 @@ export class Coolhand {
     this.optimizationFeedbackLinkService = new OptimizationFeedbackLinkService(serviceConfig);
     this.experimentService = new ExperimentService(serviceConfig);
     this.experimentEventService = new ExperimentEventService(serviceConfig);
+    this.apprenticeComparisonService = new ApprenticeComparisonService(serviceConfig);
     this.requestMonitoringService = new RequestMonitoringService(this.patternMatchingService, this.silent);
     warnOnGlobLikePatterns(options.excludeApiPatterns);
     this.requestMonitoringService.excludeApiPatterns = [...(options.excludeApiPatterns ?? DEFAULT_EXCLUDE_API_PATTERNS)];
@@ -676,6 +679,21 @@ export class Coolhand {
    */
   public experimentStatus(key: string): Promise<ExperimentStatusInfo | null> {
     return this.experimentService.experimentStatus(key);
+  }
+
+  /**
+   * Compare a Squishling apprentice (an LLM shadowing a Ruby implementation) with that Ruby
+   * champion, using what people did with the champion's answers. Requires the **private** API key.
+   *
+   * @returns `{ summary, examples, pagination }`. `summary.comparison.verdict` is the server's sign
+   *   test; `pagination` covers `examples` only.
+   * @throws Error on network failure. A non-2xx response throws an {@link HttpError} whose `status`
+   *   holds the HTTP status code (`401` for a public key, `422` for an unknown `category` or
+   *   `workloadId` or a bad window, `504` on a timeout). See
+   *   `ApprenticeComparisonService#getApprenticeComparison`/`docs/apprentice-comparison.md`.
+   */
+  public async getApprenticeComparison(params?: ApprenticeComparisonParams): Promise<ApprenticeComparisonResponse> {
+    return this.apprenticeComparisonService.getApprenticeComparison(params);
   }
 
   /**
