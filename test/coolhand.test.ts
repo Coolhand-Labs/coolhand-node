@@ -430,6 +430,32 @@ describe('Coolhand Node Monitor', () => {
     });
   });
 
+  describe('getWorkload', () => {
+    const savedFetch = (global as any).fetch;
+
+    afterEach(() => {
+      (global as any).fetch = savedFetch;
+    });
+
+    it('delegates to WorkloadService, passing a slug through as the path segment', async () => {
+      let capturedUrl: string | undefined;
+      let capturedOptions: any;
+      const body = { id: 'j35494sql6yd', slug: 'Super-Agent', url: 'https://coolhandlabs.com/c/acme/workloads/Super-Agent' };
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, options: any) => {
+        capturedUrl = url;
+        capturedOptions = options;
+        return { ok: true, status: 200, text: jest.fn().mockResolvedValue(JSON.stringify(body)), headers: new Headers() };
+      });
+
+      const monitor = new Coolhand({ apiKey: 'private-key-123', silent: true });
+      const result = await monitor.getWorkload('Super-Agent');
+
+      expect(capturedUrl).toBe('https://coolhandlabs.com/api/v2/workloads/Super-Agent');
+      expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
+      expect(result).toEqual(body);
+    });
+  });
+
   describe('getRealizedSavings', () => {
     const savedFetch = (global as any).fetch;
 

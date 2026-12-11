@@ -1,4 +1,4 @@
-import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams } from './types.js';
+import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams } from './types.js';
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { RequestMonitoringService } from './services/RequestMonitoringService.js';
 import { LoggingService } from './services/LoggingService.js';
@@ -401,6 +401,21 @@ export class Coolhand {
    */
   public async searchWorkloads(params?: SearchWorkloadsParams): Promise<SearchWorkloadsResponse> {
     return this.workloadService.searchWorkloads(params);
+  }
+
+  /**
+   * Get one workload by hashid **or slug** (private API key). The slug is the last segment of the
+   * workload's dashboard `url`, matched case-insensitively. It changes if the workload is renamed, so
+   * store the `id` hashid. Archived and system workloads are returned too.
+   *
+   * @param id The workload hashid or slug. {@link upsertWorkload} takes the `key` only, never a slug.
+   * @returns The same fields as a {@link searchWorkloads} row (including `slug` and `url`), without
+   *   `metrics` or `templates`. See `WorkloadService#getWorkload`/`docs/workload-search.md`.
+   * @throws Error on a blank id or a network failure. A non-2xx response throws an error whose
+   *   `status` property holds the HTTP status code (`404` for an unknown id/slug or another client's).
+   */
+  public async getWorkload(id: string): Promise<WorkloadSummary> {
+    return this.workloadService.getWorkload(id);
   }
 
   /**

@@ -124,6 +124,9 @@ await coolhand.upsertTemplate({
 
 - Only the fields you pass are sent, so an update changes only what you send. The key is immutable;
   a new `name` renames.
+- The returned `workload` includes `slug` (name-derived, `null` until backfilled, changes on rename)
+  and `url` (the dashboard link). These calls take the `key` only, never a slug; to fetch a workload
+  by slug see [workload-search.md](./workload-search.md).
 - `created` is `true` for a new record (`201`) and `false` for an update (`200`). The result is
   `null` only in dry-run mode.
 - `workload` on a template is `{ id }` or `{ key }`; it is sent as the flat `workload_id` /

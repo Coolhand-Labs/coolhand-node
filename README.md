@@ -329,6 +329,9 @@ your **private** API key:
 ```typescript
 const { workloads } = await coolhand.searchWorkloads({ includeMetrics: true, daysBack: 30 });
 workloads[0].metrics?.total_cost;
+workloads[0].url; // dashboard link, e.g. https://coolhandlabs.com/c/<client>/workloads/Super-Agent
+
+const workload = await coolhand.getWorkload('Super-Agent'); // by hashid or slug
 
 const { logs } = await coolhand.searchLogs({
   since: new Date('2026-09-01T00:00:00Z'),
@@ -675,7 +678,7 @@ API key (the public key 401s) — same as the read methods below. See
 but need a client admin's **per-user** API key rather than the client-level private key.
 
 Read methods (`searchFeedback`, `getFeedback`, `searchLogs`, `getLogContent`, `failureSummary`, `searchTemplates`,
-`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
+`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
 need to react to the result — a non-2xx response throws an `HttpError` with the status code
 attached; see [docs/feedback-search.md](./docs/feedback-search.md),
 [docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md),

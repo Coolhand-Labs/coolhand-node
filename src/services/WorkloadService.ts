@@ -12,7 +12,7 @@ import { BaseService, BaseServiceConfig } from './BaseService.js';
 export interface WorkloadServiceConfig extends BaseServiceConfig {}
 
 /**
- * Access to `GET /api/v2/workloads` (read-only; there is no per-workload endpoint) and the
+ * Access to `GET /api/v2/workloads`, `GET /api/v2/workloads/:id` and the
  * `PUT /api/v2/workloads/by_key/*key` upsert.
  *
  * Requires the client's **private** API key — the public key is write-only on this API and is
@@ -56,6 +56,26 @@ export class WorkloadService extends BaseService {
 
     const { body, headers } = await this.getJsonWithHeaders<WorkloadSummary[]>(url.toString(), 'Workload');
     return { workloads: body, pagination: this.paginationFromHeaders(headers, body, params) };
+  }
+
+  /**
+   * Get a single workload by hashid **or slug** (`GET /api/v2/workloads/:id`). The slug is the last
+   * segment of the workload's dashboard `url` and matches case-insensitively; it is passed through
+   * as the path segment, never resolved client-side.
+   *
+   * Applies no filtering beyond client ownership: an archived or system workload is returned like
+   * any other. Same fields as a {@link searchWorkloads} row, without `metrics`/`templates`.
+   *
+   * @param id The workload hashid or slug. A slug changes when the workload is renamed, so store the
+   *   hashid for anything long-lived. Mutations ({@link upsert}) take the `key` only, never a slug.
+   * @throws Error if `id` is blank/whitespace-only or a bare dot-segment, or on network failure or a
+   *   non-JSON body. A non-2xx response throws an {@link HttpError} whose `status` holds the HTTP
+   *   status code: `401` for a missing/invalid/public key, `404` for an unknown id/slug *or* one
+   *   belonging to another client.
+   */
+  public async getWorkload(id: string): Promise<WorkloadSummary> {
+    const url = this.buildResourceUrl(id, 'getWorkload: id must be a non-empty string');
+    return this.getJson<WorkloadSummary>(url.toString(), 'Workload');
   }
 
   /**
