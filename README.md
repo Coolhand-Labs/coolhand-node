@@ -319,6 +319,22 @@ stepTemplate.metrics?.notes;
 
 See [docs/step-templates.md](./docs/step-templates.md) for the parameters, `metrics` fields and errors.
 
+## Reading Optimizations
+
+`listOptimizations` and `getOptimization` read Coolhand's recommendations for cheaper, faster or
+better prompts and workflows, including how each one ended (`completion_source`, `completed_at`,
+`dismissed_at`). Read-only; they need your **private** API key:
+
+```typescript
+const { optimizations, pagination } = await coolhand.listOptimizations({ status: 'completed' });
+optimizations[0].completion_source; // 'detected' | 'fixed_by_client' | 'merged_change_suggestion' | 'manual'
+
+const optimization = await coolhand.getOptimization(optimizations[0].id);
+```
+
+Fields that do not apply to an optimization are absent, not `null`. See
+[docs/optimizations.md](./docs/optimizations.md) for the parameters, fields and errors.
+
 ## Reading Workloads and Cost Metrics
 
 `searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and
@@ -392,6 +408,25 @@ Anonymous callers are limited to 30 requests per minute per IP. If `apiKey` is p
 `Coolhand` instance exposes the same three methods and sends its own key.
 
 See [docs/help-center.md](./docs/help-center.md) for parameters, the category filter and errors.
+
+## Reading the Model Catalog
+
+`ModelCatalogService` reads Coolhand's public model and pricing catalog (per-token costs, context
+windows, capabilities) — no API key required:
+
+```typescript
+import { ModelCatalogService } from 'coolhand-node';
+
+const catalog = new ModelCatalogService();
+
+const models = await catalog.searchModels({ provider: 'openai', capability: ['vision'], sort: 'per_input_cost asc' });
+const model = await catalog.getModel(models[0].slug); // full record: pricing_tiers, history, ...
+```
+
+The endpoint returns a plain array with no pagination, so cache the result rather than calling it
+repeatedly. Anonymous callers are limited to 1 request per minute per IP (`429` beyond that). Only a
+**private** API key (`apiKey` or `COOLHAND_API_KEY`) lifts the limit; a public key does not. A
+`Coolhand` instance exposes `searchModels` and `getModel` too. See [docs/model-catalog.md](./docs/model-catalog.md).
 
 ## Reading Referenced Files
 
@@ -677,11 +712,11 @@ API key (the public key 401s) — same as the read methods below. See
 but need a client admin's **per-user** API key rather than the client-level private key.
 
 Read methods (`searchFeedback`, `getFeedback`, `searchLogs`, `getLogContent`, `failureSummary`, `searchTemplates`,
-`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
+`getTemplate`, `listStepTemplates`, `getStepTemplate`, `listOptimizations`, `getOptimization`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `getApprenticeComparison`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`, `searchModels`, `getModel`) throw instead, since callers
 need to react to the result — a non-2xx response throws an `HttpError` with the status code
 attached; see [docs/feedback-search.md](./docs/feedback-search.md),
-[docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md),
-[docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) for details.
+[docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md), [docs/optimizations.md](./docs/optimizations.md),
+[docs/workload-search.md](./docs/workload-search.md), [docs/savings.md](./docs/savings.md), [docs/apprentice-comparison.md](./docs/apprentice-comparison.md), [docs/llm-reference-search.md](./docs/llm-reference-search.md) and [docs/help-center.md](./docs/help-center.md) and [docs/model-catalog.md](./docs/model-catalog.md) for details.
 `upsertWorkload` and `upsertTemplate` also throw (invalid keys, or an `HttpError` such as `422` for a
 taken name); see [docs/declared-workloads.md](./docs/declared-workloads.md).
 The experiment reads and writes (`listExperiments`, `getExperiment`, `getExperimentByKey`,
@@ -707,10 +742,13 @@ see [docs/experiments.md](./docs/experiments.md).
 - **[Reading Logs (Search + Get Content)](./docs/log-search.md)** - Search logged requests and fetch full input/output content using the private API key.
 - **[Reading Workloads (Search)](./docs/workload-search.md)** - List workloads with cost and performance metrics using the private API key.
 - **[Reading Realized Savings](./docs/savings.md)** - Get what switching templates or models has saved you, in total and per workload, using the private API key.
+- **[Comparing a Squishling Apprentice](./docs/apprentice-comparison.md)** - Compare an apprentice LLM with its Ruby champion from what people did with the champion's answers, using the private API key.
 - **[Reading Templates (Search + Get)](./docs/template-search.md)** - Search LLM request templates and fetch a single one, prompt patterns included, using the private API key.
 - **[Reading Step Templates (List + Get)](./docs/step-templates.md)** - List the skills and recurring steps detected in captured agent sessions, with run and efficiency metrics, using the private API key.
+- **[Reading Optimizations (List + Get)](./docs/optimizations.md)** - List and fetch Coolhand's optimization recommendations, including how each was completed or dismissed, using the private API key.
 - **[Reading Referenced Files (Search + Sessions)](./docs/llm-reference-search.md)** - Search files your logged requests reference, and drill down to the individual sessions for one file, using the private API key.
 - **[Reading the Help Center (Search + Get + Categories)](./docs/help-center.md)** - Search and read Coolhand's help center articles, with no API key required.
+- **[Reading the Model Catalog (Search + Get)](./docs/model-catalog.md)** - Search Coolhand's public model and pricing catalog and fetch one model's full pricing record, with no API key required.
 - **[Linking Feedback to an Optimization](./docs/feedback-links.md)** - Attach feedback to an optimization as evidence, singly or in bulk, using the private API key.
 - **[Experiments (A/B Tests)](./docs/experiments.md)** - Register, read and end A/B tests, report Squishling's experiment events in batches, check whether an experiment should still run, and tag captured calls with an arm.
 - **[Declared Workloads and Templates](./docs/declared-workloads.md)** - Declare which workload and template captured calls belong to with `withContext`, and create or rename them by key.

@@ -6,11 +6,14 @@ export { FeedbackService, type FeedbackServiceConfig } from './FeedbackService.j
 export { TemplateService, type TemplateServiceConfig } from './TemplateService.js';
 export { StepTemplateService, type StepTemplateServiceConfig } from './StepTemplateService.js';
 export { OptimizationFeedbackLinkService, type OptimizationFeedbackLinkServiceConfig } from './OptimizationFeedbackLinkService.js';
+export { OptimizationService, type OptimizationServiceConfig } from './OptimizationService.js';
 export { WorkloadService, type WorkloadServiceConfig } from './WorkloadService.js';
 export { SavingsService, type SavingsServiceConfig } from './SavingsService.js';
 export { LlmReferenceService, type LlmReferenceServiceConfig } from './LlmReferenceService.js';
 export { McpService, type McpServiceConfig } from './McpService.js';
 export { ClientFileService, type ClientFileServiceConfig } from './ClientFileService.js';
 export { HelpCenterDocsService, type HelpCenterDocsServiceConfig } from './HelpCenterDocsService.js';
+export { ModelCatalogService, type ModelCatalogServiceConfig } from './ModelCatalogService.js';
 export { ExperimentService, type ExperimentServiceConfig } from './ExperimentService.js';
 export { ExperimentEventService, type ExperimentEventServiceConfig } from './ExperimentEventService.js';
+export { ApprenticeComparisonService, type ApprenticeComparisonServiceConfig } from './ApprenticeComparisonService.js';

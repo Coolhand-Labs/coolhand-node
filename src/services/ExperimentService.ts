@@ -102,6 +102,7 @@ export class ExperimentService extends BaseService {
       origin: params.origin,
       kind: params.kind,
       workload_id: params.workloadId,
+      q: params.q,
       page: params.page,
       per: params.per
     });

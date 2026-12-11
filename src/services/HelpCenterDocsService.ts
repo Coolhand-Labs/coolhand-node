@@ -5,21 +5,9 @@ import {
   SearchHelpArticlesParams,
   SearchHelpArticlesResponse
 } from '../types.js';
-import { BaseService, BaseServiceConfig } from './BaseService.js';
+import { BaseService, PublicServiceConfig, resolvePublicServiceConfig } from './BaseService.js';
 
-export interface HelpCenterDocsServiceConfig extends Omit<BaseServiceConfig, 'apiKey' | 'silent'> {
-  /**
-   * Optional: reads need no key. When omitted, falls back to `COOLHAND_API_KEY` (so with a custom
-   * `baseUrl` that key goes to that host); with neither, no key header is sent. An explicit `''` means
-   * "no key" and skips the environment fallback.
-   */
-  apiKey?: string;
-  silent?: boolean;
-}
-
-function keyFromEnv(): string | undefined {
-  return typeof process !== 'undefined' ? process.env.COOLHAND_API_KEY : undefined;
-}
+export type HelpCenterDocsServiceConfig = PublicServiceConfig;
 
 /**
  * Read-only access to the Coolhand help center — the `public_content` endpoints
@@ -35,11 +23,7 @@ function keyFromEnv(): string | undefined {
  */
 export class HelpCenterDocsService extends BaseService {
   constructor(config: HelpCenterDocsServiceConfig = {}) {
-    super(
-      { ...config, apiKey: config.apiKey ?? keyFromEnv() ?? '', silent: config.silent ?? true },
-      '/api/v2/public_content',
-      { allowAnonymous: true }
-    );
+    super(resolvePublicServiceConfig(config), '/api/v2/public_content', { allowAnonymous: true });
   }
 
   /**

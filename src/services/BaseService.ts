@@ -30,6 +30,26 @@ export interface BaseServiceConfig {
   requestTimeoutMs?: number;
 }
 
+/**
+ * Config for the services whose endpoints are public (`HelpCenterDocsService`, `ModelCatalogService`):
+ * unlike {@link BaseServiceConfig}, the key and `silent` are optional.
+ */
+export interface PublicServiceConfig extends Omit<BaseServiceConfig, 'apiKey' | 'silent'> {
+  /**
+   * Optional: reads need no key. When omitted, falls back to `COOLHAND_API_KEY` (so with a custom
+   * `baseUrl` that key goes to that host); with neither, no key header is sent. An explicit `''` means
+   * "no key" and skips the environment fallback.
+   */
+  apiKey?: string;
+  silent?: boolean;
+}
+
+/** Resolves a {@link PublicServiceConfig} to the config `BaseService` takes: key from the environment, quiet by default. */
+export function resolvePublicServiceConfig(config: PublicServiceConfig): BaseServiceConfig {
+  const envKey = typeof process !== 'undefined' ? process.env.COOLHAND_API_KEY : undefined;
+  return { ...config, apiKey: config.apiKey ?? envKey ?? '', silent: config.silent ?? true };
+}
+
 // Every call's network wait is bounded: without a timeout, one hung endpoint would keep each
 // fire-and-forget promise — and the prompt/response payload it closes over — alive forever.
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
@@ -137,7 +157,7 @@ export abstract class BaseService {
 
   /**
    * @param options.allowAnonymous Let an empty/blank `apiKey` through as "no key" instead of throwing,
-   *   for services whose endpoints are public (only `HelpCenterDocsService`). A non-empty key is still
+   *   for services whose endpoints are public (`HelpCenterDocsService`, `ModelCatalogService`). A non-empty key is still
    *   validated, and no `X-API-Key` header is sent when there is none.
    */
   constructor(config: BaseServiceConfig, endpointPath: string, options: { allowAnonymous?: boolean } = {}) {
@@ -472,7 +492,7 @@ export abstract class BaseService {
    * Like {@link getJson}, but also returns the response headers — for endpoints (e.g.
    * searchLogs) that expose metadata like pagination totals via X-Total-Count/etc. headers
    * rather than the response body. Sends no `X-API-Key` header when the service has no key
-   * (only `HelpCenterDocsService`, whose reads are open, can be constructed without one).
+   * (only `HelpCenterDocsService` and `ModelCatalogService`, whose reads are open, can be constructed without one).
    *
    * @param options.timeoutMs Overrides `requestTimeoutMs` for this one request.
    * @throws Error on network failure or a non-JSON body. {@link HttpError} (with `.status`) on a
@@ -665,8 +685,9 @@ export abstract class BaseService {
    * response headers the paginated v2 list endpoints set, for endpoints that render a bare array
    * on the wire and carry pagination in headers rather than a body envelope — currently
    * `LoggingService#searchLogs`, `TemplateService#searchTemplates`, `StepTemplateService#listStepTemplates`,
-   * `ClientFileService#listClientFiles`, `HelpCenterDocsService#searchHelpArticles` and
-   * `ExperimentService#listExperiments`.
+   * `ClientFileService#listClientFiles`, `HelpCenterDocsService#searchHelpArticles`,
+   * `ExperimentService#listExperiments`, `OptimizationService#listOptimizations` and
+   * `ApprenticeComparisonService#getApprenticeComparison`.
    *
    * `/llm_request_templates` always sends these headers. `/llm_request_logs` sends `X-Total-Count`/
    * `X-Total-Pages` only when the caller opts in with `include_total`, so the header-less branches

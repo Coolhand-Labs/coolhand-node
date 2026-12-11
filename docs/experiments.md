@@ -39,8 +39,8 @@ if (experiment) { // null on a dry run
 
 | Method | Endpoint | Notes |
 |---|---|---|
-| `listExperiments(params?)` | `GET /api/v2/experiments` | Filters: `status`, `origin`, `kind`, `workloadId`, `page`, `per` (max 100). Returns `{ experiments, pagination }`, pagination read from the `X-*` headers. |
-| `getExperiment(id)` | `GET /api/v2/experiments/{id}` | Adds `result` (the last evaluation) and `revisions`. |
+| `listExperiments(params?)` | `GET /api/v2/experiments` | Filters: `status`, `origin`, `kind`, `workloadId`, `q` (case-insensitive substring of the key or name; blank is ignored), `page`, `per` (max 100). Returns `{ experiments, pagination }`, pagination read from the `X-*` headers. |
+| `getExperiment(id)` | `GET /api/v2/experiments/{id}` | Adds `result` (the last evaluation), `revisions` and each arm's `live` traffic. |
 | `getExperimentByKey(key)` | `GET /api/v2/experiments/by_key/{key}` | With the ingest key the server returns only the status fields, and only for experiments Squishling reported; use `experimentStatus(key)` for that. Each `/`-separated part of the key is URL-encoded on its own (`a#b/c` → `a%23b/c`). A key with an empty, `.` or `..` part (`a/`, `a//b`, `a/../b`) can't be put in that path, so it is refused before sending. |
 | `registerExperiment(params)` | `POST /api/v2/experiments` | 2-10 `arms`, exactly one `champion`. `Date`s are sent as ISO 8601. |
 | `updateExperiment(id, params)` | `PATCH /api/v2/experiments/{id}` | `name`, `hypothesis`, `primary_metric`, `evaluate_at`, or `status: 'concluded' \| 'cancelled'`. An ended test can't be reopened. |
@@ -74,6 +74,28 @@ tested). Rate metrics (`correctness_pass_rate`, `feedback`, `failures`) add `con
 metrics (`correctness_score`, `cost`, `latency`) add `mean` and `stddev`. Fields the server adds
 later, on the experiment, in `result` or in a score, are returned as they are, so they reach you
 without an SDK update.
+
+### Live traffic per arm
+
+On the detail view (`getExperiment`, `getExperimentByKey` with the private key, and what
+`registerExperiment` and `updateExperiment` return) every arm has a `live` object: its traffic so far, counted from its logs
+the way the next score will count them. The list does not carry it.
+
+```ts
+const { arms } = await coolhand.getExperiment(id);
+for (const { key, live } of arms) {
+  console.log(key, live.calls, live.failures, live.cost.mean, live.latency_ms.mean, live.latency_ms.coverage);
+}
+```
+
+`live` has `as_of` (when it was computed), `exposures` (what Squishling reported for the arm: `null`
+unless the experiment comes from Squishling, `0` for registered but none received yet),
+`first_exposure_at` and `latest_exposure_at` (both nullable), `calls`, `failures`, and `cost` and
+`latency_ms`, each `{ n, total, mean, coverage }`. `n` counts successful calls with a price or a
+latency; `total` and `mean` are `null` when there are none; `coverage` is the share (0 to 1) of the
+arm's successful calls that carry the value, `null` when there are no successful calls. A low
+`coverage` means the value is not being captured on every call. To list the logs behind an arm, pass
+its `declared.experiment` to `searchLogs({ experimentKey, experimentArm })`.
 
 ## The experiment service (ingest key)
 

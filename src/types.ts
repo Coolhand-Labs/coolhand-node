@@ -511,6 +511,11 @@ export interface SearchLogsParams {
   sourceApplication?: string;
   /** Exact match against `metadata.project_path`. */
   projectPath?: string;
+  /** Only logs tagged into this A/B test (`metadata.coolhand_declared.experiment_key`). */
+  experimentKey?: string;
+  /** Only logs tagged into this experiment arm (`metadata.coolhand_declared.arm`). Without
+   *  `experimentKey` it matches that arm in every experiment. */
+  experimentArm?: string;
   /** Limit to logs created in the last N days. Unrestricted when omitted — there's no implicit default.
    *  Ignored when `since` or `until` is given. */
   daysBack?: number;
@@ -941,6 +946,163 @@ export interface ListReferencedFileSessionsResponse {
   pagination: Pagination;
 }
 
+export type OptimizationStatus = 'draft' | 'proposed' | 'dismissed' | 'completed' | 'queued';
+
+export type OptimizationType =
+  | 'improvement'
+  | 'suggestion'
+  | 'setup'
+  | 'error_fix'
+  | 'operational'
+  | 'wildcard_report';
+
+export type OptimizationCategory =
+  | 'cost_reduction'
+  | 'quality_improvement'
+  | 'maintenance'
+  | 'feature_suggestion'
+  | 'best_practices'
+  | 'model_deprecation'
+  | 'system_one_migration'
+  | 'task_decomposition'
+  | 'runtime_tool_install';
+
+/**
+ * How a completed optimization was completed: `detected` = seen in LLM traffic; `fixed_by_client` =
+ * an agent or person reported it, or the fix was found already merged in the client's repository;
+ * `merged_change_suggestion` = a Coolhand change suggestion was merged; `manual` = completed by hand.
+ */
+export type OptimizationCompletionSource =
+  | 'detected'
+  | 'fixed_by_client'
+  | 'merged_change_suggestion'
+  | 'manual';
+
+export type OptimizationSortBy = 'impact_desc' | 'complexity_asc' | 'created_at_desc';
+
+/** A person (`user`) or Coolhand staff member (`coolhand`) named on an optimization. */
+export interface OptimizationPerson {
+  name: string;
+  type: 'user' | 'coolhand';
+}
+
+/** Who said they are working on a proposed optimization. Only a hint: check `stale` before relying on it. */
+export interface OptimizationAssignment {
+  assigned_to: OptimizationPerson;
+  /** ISO-8601 UTC. */
+  assigned_at: string;
+  days_ago: number;
+  /** True once the assignment has gone unresolved for 7 days or more. */
+  stale: boolean;
+  work_item_url?: string;
+}
+
+/**
+ * An annotation that needs a reviewer's attention. Only `kind`, `message` and `created_at` are
+ * always there; the rest depend on `kind` and are absent otherwise. `cross_workload_link` (feedback
+ * linked from a different workload) carries `reason`, `feedback_ids` and `feedback_workload_ids`;
+ * `pr_closed_unmerged` carries `pr_url`. The server may add kinds, so do not assume the set is closed.
+ */
+export interface OptimizationWarning {
+  kind: string;
+  message: string;
+  /** ISO-8601 UTC. */
+  created_at: string;
+  reason?: string;
+  /** Feedback hashids. */
+  feedback_ids?: string[];
+  /** Workload hashids. */
+  feedback_workload_ids?: string[];
+  pr_url?: string;
+}
+
+// An optimization as rendered by GET /api/v2/optimizations. The first block is always present
+// (the nullable ones are `null`, never absent); every field after it is OMITTED from the JSON, never
+// `null`, when it does not apply, so it is optional here rather than nullable.
+export interface Optimization {
+  /** Hashid. */
+  id: string;
+  title: string;
+  status: OptimizationStatus;
+  optimization_type: OptimizationType;
+  category: OptimizationCategory | null;
+  /** `low_complexity`, `medium_complexity` or `high_complexity`. */
+  complexity: string | null;
+  /** `low_impact`, `medium_impact` or `high_impact`. */
+  impact: string | null;
+  client_name: string | null;
+  /** Template hashid. */
+  template_id: string | null;
+  template_name: string | null;
+  workload_name: string | null;
+  /** ISO-8601 UTC. */
+  created_at: string;
+
+  optimization_thesis?: string;
+  dismissal_explanation?: string;
+  /** `not_relevant`, `already_done`, `wrong_analysis`, `insufficient_context`, `too_risky`, `not_now` or `other`. */
+  reason_code?: string;
+  dismissed_by?: OptimizationPerson;
+  reopen_explanation?: string;
+  /** ISO-8601 UTC. */
+  reopened_at?: string;
+  warnings?: OptimizationWarning[];
+  /** Pull or merge request number, once one is linked (with `pr_url`). */
+  pr_number?: number;
+  pr_url?: string;
+  /** Only on a proposed optimization someone has said they are working on. */
+  assignment?: OptimizationAssignment;
+  /** Only while `status` is `completed`. */
+  work_item_url?: string;
+  completion_note?: string;
+  completed_by?: OptimizationPerson;
+  /** Only while `status` is `completed`. */
+  completion_source?: OptimizationCompletionSource;
+  /** ISO-8601 UTC. Only while `status` is `completed`. */
+  completed_at?: string;
+  /** ISO-8601 UTC. Only while `status` is `dismissed`. */
+  dismissed_at?: string;
+}
+
+// GET /api/v2/optimizations/{id}: the list shape plus the agent brief.
+export interface OptimizationDetail extends Optimization {
+  /** Markdown brief. Only on `getOptimization`, and only while `status` is `proposed`. */
+  agent_instructions?: string;
+}
+
+// Filters for listOptimizations, applied by GET /api/v2/optimizations. There is deliberately no
+// `clientId`: the client is always derived from the authenticating API key.
+export interface ListOptimizationsParams {
+  status?: OptimizationStatus;
+  optimizationType?: OptimizationType;
+  category?: OptimizationCategory;
+  /** Template hashid. One that belongs to another client is a 404. */
+  templateId?: string;
+  /** Workload hashid — optimizations on templates in that workload. One that belongs to another client is a 404. */
+  workloadId?: string;
+  /** Hashid — only this optimization. One that belongs to another client is a 404. */
+  optimizationId?: string;
+  /** Case-insensitive substring match against title, analysis or plan. */
+  search?: string;
+  /** Created (or reopened) within this many days. */
+  daysBack?: number;
+  /** Defaults to `impact_desc` (highest impact first) server-side. */
+  sortBy?: OptimizationSortBy;
+  /** Page number, 1-based. */
+  page?: number;
+  /** Page size (default 25, max 100 — enforced server-side; `per_page` is accepted on the wire as
+   *  an alias but this SDK only sends `per`, same as searchLogs/searchTemplates). */
+  per?: number;
+}
+
+// listOptimizations' backing endpoint renders a bare array on the wire and always sends
+// X-Page/X-Per-Page/X-Total-Count/X-Total-Pages, read into the same Pagination shape as the other
+// list methods.
+export interface ListOptimizationsResponse {
+  optimizations: Optimization[];
+  pagination: Pagination;
+}
+
 // Optional note attached to a feedback link. Length-limited server-side (422 if too long).
 export interface LinkFeedbackOptions {
   note?: string | null;
@@ -1086,6 +1248,95 @@ export interface SearchHelpArticlesResponse {
   pagination: Pagination;
 }
 
+// A price as the catalog renders it. Per-token costs are decimals; depending on the server's
+// serializer they arrive as numbers or as decimal strings, so callers should `Number()` them.
+export type ModelCatalogCost = number | string | null;
+
+// One row of GET /api/v2/inference_apis (a model and its pricing). The fields below are the
+// documented ones; the index signature keeps any field the server adds later (more cost fields,
+// capability lists, ...) rather than dropping it, so those are `unknown` until typed here.
+export interface ModelCatalogEntry {
+  /** Present on every list row and on the show response: pass it straight to `getModel`. */
+  slug: string;
+  id?: number;
+  source_api: string;
+  provider?: string | null;
+  model?: string;
+  display_name?: string | null;
+  model_type?: string | null;
+  size_tier?: string | null;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  per_input_cost_per_token?: ModelCatalogCost;
+  per_output_cost_per_token?: ModelCatalogCost;
+  per_cached_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_5m_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_1h_input_cost_per_token?: ModelCatalogCost;
+  per_cache_storage_cost_per_hour_per_token?: ModelCatalogCost;
+  available_for_bakeoff?: boolean;
+  capabilities?: string[] | null;
+  input_modalities?: string[] | null;
+  output_modalities?: string[] | null;
+  deprecation_notes?: string | null;
+  sources?: string | null;
+  created_at?: string | null;
+  weights_access?: string | null;
+  weights_license?: string | null;
+  knowledge_cutoff?: string | null;
+  deprecated_at?: string | null;
+  updated_at?: string | null;
+  [field: string]: unknown;
+}
+
+// GET /api/v2/inference_apis/:slug: the list fields plus batch/reasoning costs and the show-only
+// records below. Their inner shapes are not stable enough to type field by field, hence `unknown`.
+export interface ModelDetail extends ModelCatalogEntry {
+  not_human_reviewed?: boolean;
+  per_input_cost_batch_per_token?: ModelCatalogCost;
+  per_output_cost_batch_per_token?: ModelCatalogCost;
+  per_reasoning_output_cost_per_token?: ModelCatalogCost;
+  last_change_detected_at?: string | null;
+  pricing_tiers?: unknown[];
+  edge_model?: unknown;
+  downstep_model?: unknown;
+  history?: unknown[];
+}
+
+// A string, or a list the SDK comma-joins for the wire (`capability=vision,function_calling`).
+export type ModelCatalogList = string | string[];
+
+// Filters for searchModels, applied by GET /api/v2/inference_apis. The endpoint is public and
+// returns a bare array: there is no pagination. The named fields map to Ransack `q[...]`
+// predicates or to plain query keys; anything else goes through `predicates`.
+export interface SearchModelsParams {
+  /** `q[source_api_eq]`: exact source API, e.g. "openai". */
+  sourceApi?: string;
+  /** `q[provider_eq]`: exact provider. */
+  provider?: string;
+  /** `q[model_cont]`: case-insensitive substring of the model name. */
+  model?: string;
+  /** `q[model_type_eq]`: exact model type. */
+  modelType?: string;
+  /** `q[s]`: Ransack sort expression, e.g. "per_input_cost asc". */
+  sort?: string;
+  /** Required capabilities, comma-joined into `capability`. */
+  capability?: ModelCatalogList;
+  /** Accepted input modalities, comma-joined into `input_modality`. */
+  inputModality?: ModelCatalogList;
+  /** Produced output modalities, comma-joined into `output_modality`. */
+  outputModality?: ModelCatalogList;
+  /** `true` returns only bake-off models, `false` only the others; omit for no filter. */
+  availableForBakeoff?: boolean;
+  /** `false` hides models already retired (one with a future `deprecated_at` is still returned); the server includes them by default. */
+  includeDeprecated?: boolean;
+  /**
+   * Any other Ransack predicate over the ransackable fields (`per_input_cost_lt`, `context_window_gteq`,
+   * `weights_access_eq`, ...), each sent as `q[<key>]=<value>`. Named fields win on a clash.
+   */
+  predicates?: Record<string, string | number | boolean>;
+}
+
 // The `step_type` values GET /api/v2/step_templates accepts as a filter; anything else is a 422.
 export type StepTemplateType = 'prompt_step' | 'tool_step';
 
@@ -1212,6 +1463,47 @@ export interface ExperimentArm {
   declared: { experiment: { key: string; arm: string } } | null;
 }
 
+/**
+ * What one metric of {@link ExperimentArmLive} counted. Fields the server adds later are kept, so
+ * they reach the caller without an SDK release.
+ */
+export interface ExperimentLiveStat {
+  /** Calls counted: successful ones with a price (cost) or a latency. */
+  n: number;
+  /** Sum over those calls; `null` when there are none. */
+  total: number | null;
+  mean: number | null;
+  /** Share (0 to 1) of the arm's successful calls that carry the value, so a gap in what was
+   *  captured shows here; `null` when there are no successful calls. */
+  coverage: number | null;
+  [key: string]: unknown;
+}
+
+/**
+ * An arm's traffic so far, counted from its logs the way the next score will count them. Only the
+ * experiment detail carries it, not the list. Fields the server adds later are kept.
+ */
+export interface ExperimentArmLive {
+  /** When this was computed. */
+  as_of: string;
+  /** Exposures Squishling reported for the arm; `null` unless the experiment comes from
+   *  Squishling, and `0` means registered but none received yet. */
+  exposures: number | null;
+  first_exposure_at: string | null;
+  latest_exposure_at: string | null;
+  /** The arm's logs as the score counts them: inside the window, or a bakeoff's whole sample. */
+  calls: number;
+  failures: number;
+  cost: ExperimentLiveStat;
+  latency_ms: ExperimentLiveStat;
+  [key: string]: unknown;
+}
+
+/** An arm as the experiment detail returns it. */
+export interface ExperimentDetailArm extends ExperimentArm {
+  live: ExperimentArmLive;
+}
+
 /** One experiment as {@link ListExperimentsResponse} lists it. Timestamps are ISO 8601 UTC. */
 export interface ExperimentSummary {
   /** Experiment hashid. */
@@ -1312,6 +1604,7 @@ export interface ExperimentResult {
 
 /** A single experiment with its last evaluation. */
 export interface ExperimentDetail extends ExperimentSummary {
+  arms: ExperimentDetailArm[];
   result: ExperimentResult;
   /** Oldest first; empty for experiments Squishling did not report. */
   revisions: ExperimentRevision[];
@@ -1339,6 +1632,8 @@ export interface ListExperimentsParams {
   kind?: ExperimentKind;
   /** Workload hashid. */
   workloadId?: string;
+  /** Case-insensitive substring match against the key or name; blank is ignored. */
+  q?: string;
   page?: number;
   /** At most 100 (default 25). */
   per?: number;
@@ -1449,4 +1744,99 @@ export interface ExperimentEventResult {
   status: 'accepted' | 'duplicate' | 'rejected';
   /** For a rejected event: field => messages. */
   errors: Record<string, string[]> | null;
+}
+
+// --- Squishling apprentice comparison ---
+
+/** How one apprentice call turned out, judged from what people did with the Ruby answer. */
+export type ApprenticeComparisonCategory =
+  | 'both_right'
+  | 'apprentice_right'
+  | 'champion_right'
+  | 'both_wrong'
+  | 'weak_negative'
+  | 'unresolved_disagreement'
+  | 'agreement_unlabelled';
+
+/** `insufficient_data` until `comparison.decisive` reaches `comparison.min_decisive`. */
+export type ApprenticeComparisonVerdict = 'insufficient_data' | 'no_difference' | 'apprentice_better' | 'champion_better';
+
+/** Filters for `ApprenticeComparisonService#getApprenticeComparison`. An unknown `category` or `workloadId` is a `422`. */
+export interface ApprenticeComparisonParams {
+  /** Workload hashid. */
+  workloadId?: string;
+  /** Start of the window. A `Date` is sent as ISO8601 UTC. Default: 30 days before `until`. */
+  since?: TimeBound;
+  /** End of the window. Default: now. Must be after `since`, at most 180 days later. */
+  until?: TimeBound;
+  /** Only list `examples` with this outcome; `summary` is unaffected. `unresolved_disagreement` examples come highest `apprentice_confidence` first, the rest newest first. */
+  category?: ApprenticeComparisonCategory;
+  /** The answer field that is compared. Default: the first field ending in `_id`. */
+  answerKey?: string;
+  /** Page of `examples`. */
+  page?: number;
+  /** Examples per page; at most 100 (default 25). Sent as `per`. */
+  per?: number;
+}
+
+/** The paired exact sign test over calls where the two answers differed and a person's action showed who was right. */
+export interface ApprenticeComparisonResult {
+  apprentice_right: number;
+  champion_right: number;
+  /** Wording-based evidence that the apprentice was right; reported but not part of the test. */
+  legacy_apprentice_right: number;
+  /** `apprentice_right + champion_right`. */
+  decisive: number;
+  min_decisive: number;
+  p_value: number;
+  verdict: ApprenticeComparisonVerdict;
+}
+
+export interface ApprenticeComparisonSummary {
+  /** The answer field compared, or `null` when no call carried one. */
+  answer_key: string | null;
+  /** ISO 8601 UTC. */
+  window: { from: string; to: string };
+  calls: number;
+  /** Calls whose answer lacks `answer_key`, so can't be compared. */
+  calls_without_answer_key: number;
+  agreement_rate: number | null;
+  disagreements: number;
+  /** The share of disagreements a person's action settled. */
+  label_coverage: number | null;
+  /** The server's call cap was hit, so `summary` covers only the newest calls in the window. */
+  truncated: boolean;
+  /** Calls per {@link ApprenticeComparisonCategory}. */
+  counts: Record<string, number>;
+  comparison: ApprenticeComparisonResult;
+  // The API definition leaves both breakdowns open-ended (`additionalProperties: true`).
+  by_champion_answer: Record<string, unknown>;
+  by_apprentice_confidence: Record<string, unknown>;
+}
+
+/** One apprentice call. */
+export interface ApprenticeComparisonExample {
+  /** Request log hashid. */
+  log_id: string;
+  call_id: string;
+  /** ISO 8601 UTC. */
+  created_at: string;
+  category: ApprenticeComparisonCategory;
+  agree: boolean;
+  apprentice_answer: string | null;
+  champion_answer: string | null;
+  apprentice_confidence: number | null;
+  /** The answer a person chose, when their action showed one. */
+  human_answer: string | null;
+  evidence: 'structured' | 'legacy' | null;
+  /** Feedback hashid. */
+  human_feedback_id: string | null;
+}
+
+export interface ApprenticeComparisonResponse {
+  summary: ApprenticeComparisonSummary;
+  /** One page of calls; `summary` is not paginated. */
+  examples: ApprenticeComparisonExample[];
+  /** Read from the `X-Page`/`X-Per-Page`/`X-Total-Count`/`X-Total-Pages` headers, which count `examples`. */
+  pagination: Pagination;
 }
