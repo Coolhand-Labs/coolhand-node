@@ -1,5 +1,5 @@
 import { ExperimentService, ExperimentServiceConfig } from '../src/services/ExperimentService';
-import { ExperimentDetail, ExperimentStatusInfo, UpdateExperimentParams } from '../src/types';
+import { ExperimentDetail, ExperimentResult, ExperimentStatusInfo, UpdateExperimentParams } from '../src/types';
 
 const originalFetch = (global as any).fetch;
 
@@ -40,13 +40,52 @@ function buildDetail(overrides: Partial<ExperimentDetail> = {}): ExperimentDetai
       { key: 'champion', name: 'champion', role: 'champion', arm_type: 'metadata_tag', template_id: null,
         declared: { experiment: { key: 'TicketTriage#call/haiku_is_enough', arm: 'champion' } } }
     ],
-    result: { window: {}, metrics: {} },
+    result: {},
     revisions: [
       { fingerprint: '3f9a1c2b4d5e', status: 'running', traffic_percent: 20, registered_at: '2026-12-01T09:14:02Z', ended_at: null }
     ],
     ...overrides
   };
 }
+
+function rate(n: number, conversions: number, value: number, rest: Partial<Record<'z' | 'delta' | 'p_winner', number>> = {}) {
+  return { n, conversions, value, z: null, delta: null, p_winner: null, confidence: null, note: null, ...rest };
+}
+
+function average(n: number, mean: number, stddev: number, rest: Partial<Record<'z' | 'delta' | 'p_winner', number>> = {}) {
+  return { n, mean, stddev, value: mean, z: null, delta: null, p_winner: null, confidence: null, note: null, ...rest };
+}
+
+// What the server's Evaluator returns for a two-arm test (the API definition's show example).
+const EVALUATED: ExperimentResult = {
+  window: { from: '2026-12-04T14:02:30Z', to: '2026-12-09T14:02:31Z' },
+  metrics: {
+    correctness_pass_rate: {
+      champion: rate(400, 352, 0.88, { p_winner: 0.7879 }),
+      challenger: rate(380, 327, 0.860526, { z: -0.81, delta: -0.019474, p_winner: 0.2121 })
+    },
+    feedback: {
+      champion: rate(120, 96, 0.8, { p_winner: 0.6935 }),
+      challenger: rate(110, 85, 0.772727, { z: -0.505, delta: -0.027273, p_winner: 0.3065 })
+    },
+    failures: {
+      champion: rate(400, 6, 0.015, { p_winner: 0.419 }),
+      challenger: rate(380, 5, 0.013158, { z: -0.218, delta: -0.001842, p_winner: 0.581 })
+    },
+    correctness_score: {
+      champion: average(400, 4.4, 0.7, { p_winner: 0.9676 }),
+      challenger: { ...average(380, 4.3, 0.8, { z: -1.854, delta: -0.1, p_winner: 0.0324 }), confidence: 0.9 }
+    },
+    cost: {
+      champion: average(394, 0.0042, 0.0011, { p_winner: 0 }),
+      challenger: { ...average(375, 0.0009, 0.0003, { z: -57.35, delta: -0.0033, p_winner: 1 }), confidence: 0.99 }
+    },
+    latency: {
+      champion: average(394, 1850, 420, { p_winner: 0 }),
+      challenger: { ...average(375, 910, 260, { z: -37.511, delta: -940, p_winner: 1 }), confidence: 0.99 }
+    }
+  }
+};
 
 const STATUS: ExperimentStatusInfo = {
   key: 'TicketTriage#call/haiku_is_enough',
@@ -119,6 +158,61 @@ describe('ExperimentService', () => {
 
       await expect(newService().getExperiment('xwjm0lgsdmy4')).resolves.toEqual(detail);
       expect(fetchMock.mock.calls[0][0]).toBe('https://coolhandlabs.com/api/v2/experiments/xwjm0lgsdmy4');
+    });
+
+    it('returns the evaluation with each metric scored per arm', async () => {
+      mockFetch(response(buildDetail({ result: EVALUATED, evaluated_at: '2026-12-09T14:02:31Z', verdict: 'equivalent' })));
+
+      const { result } = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(result).toEqual(EVALUATED);
+      expect(result.window).toEqual({ from: '2026-12-04T14:02:30Z', to: '2026-12-09T14:02:31Z' });
+      expect(Object.keys(result.metrics ?? {}).sort()).toEqual(
+        ['correctness_pass_rate', 'correctness_score', 'cost', 'failures', 'feedback', 'latency']
+      );
+      expect(result.metrics?.correctness_pass_rate.champion.conversions).toBe(352);
+      expect(result.metrics?.cost.challenger).toMatchObject({ mean: 0.0009, stddev: 0.0003, confidence: 0.99, p_winner: 1 });
+    });
+
+    it('returns an empty result for an experiment not evaluated yet', async () => {
+      mockFetch(response(buildDetail({ result: {} })));
+
+      const { result } = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(result).toEqual({});
+      expect(result.metrics).toBeUndefined();
+    });
+
+    it('keeps fields the definition does not declare, at every level', async () => {
+      const body = {
+        ...buildDetail(),
+        assessment: { opinion: 'keep_running' },
+        result: {
+          ...EVALUATED,
+          checks: [{ name: 'sample_ratio', ok: true }],
+          metrics: {
+            ...EVALUATED.metrics,
+            cost: { champion: { ...EVALUATED.metrics?.cost.champion, interval: [0.0041, 0.0043] } },
+            agreement_rate: { challenger: { n: 12, value: 0.75 } }
+          }
+        }
+      };
+      mockFetch(response(body));
+
+      const experiment = await newService().getExperiment('xwjm0lgsdmy4');
+
+      expect(experiment).toEqual(body);
+      expect(experiment.assessment).toEqual({ opinion: 'keep_running' });
+      expect(experiment.result.checks).toEqual([{ name: 'sample_ratio', ok: true }]);
+      expect(experiment.result.metrics?.cost.champion.interval).toEqual([0.0041, 0.0043]);
+      expect(experiment.result.metrics?.agreement_rate?.challenger.value).toBe(0.75);
+    });
+
+    it('does not reject enum values it does not know', async () => {
+      const body = { ...buildDetail(), kind: null, primary_metric: 'agreement_rate', verdict: 'promote' };
+      mockFetch(response(body));
+
+      await expect(newService().getExperiment('xwjm0lgsdmy4')).resolves.toEqual(body);
     });
 
     it.each(['', '  ', '.', '..'])('rejects %j before sending', async (id) => {
