@@ -796,7 +796,7 @@ export interface WorkloadTemplate {
   system_prompt_pattern: string | null;
 }
 
-// A workload as rendered by the list endpoint.
+// A workload as rendered by the list and single-workload endpoints.
 export interface WorkloadSummary {
   /** The workload hashid (a string, never the integer primary key) — key on this. */
   id: string;
