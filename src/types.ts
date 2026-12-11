@@ -801,8 +801,8 @@ export interface WorkloadSummary {
   /** The workload hashid (a string, never the integer primary key) — key on this. */
   id: string;
   /** Name-derived, unique per client, case-insensitive. `null` until the server-side backfill reaches the
-   *  row, and it changes when the workload is renamed, so store `id` (or `external_key`) as the stable
-   *  handle. Optional because a server that predates slugs omits it. */
+   *  row, and it changes when the workload is renamed, so store `id` as the stable handle. Optional
+   *  because a server that predates slugs omits it. */
   slug?: string | null;
   /** Canonical absolute dashboard URL, e.g. `https://coolhandlabs.com/c/<client>/workloads/Super-Agent`.
    *  Optional because a server that predates slugs omits it. */
