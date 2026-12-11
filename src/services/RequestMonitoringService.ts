@@ -16,6 +16,7 @@ import { getFetchURL, getFetchMethod, getFetchHeaders, getFetchRequestBody } fro
 import { extractRequestHostname } from '../utils/extract-hostname.js';
 import { formatErrorMessage } from '../utils/format-error.js';
 import { captureRequestChunk, captureRequestBodyInBackground, parseAndSanitizeBody, recordCapturedResponse } from '../utils/request-capture.js';
+import { startTimer } from '../utils/duration.js';
 import { getState } from '../utils/global-state.js';
 import { createRequireBase } from '../utils/require-base.js';
 import { snapshotDeclared } from '../utils/declared-context.js';
@@ -386,6 +387,7 @@ export class RequestMonitoringService {
     matchedPattern?: CoolhandMatchedPattern
   ): ClientRequest {
     this.interceptedCalls++;
+    const elapsedMs = startTimer();
 
     const url = this.buildURL(options, protocol);
 
@@ -466,6 +468,7 @@ export class RequestMonitoringService {
       const finalize = async (ended: boolean): Promise<void> => {
         if (finalized) { return; }
         finalized = true;
+        callData.duration_ms = elapsedMs();
         if (!ended) { callData.stream_incomplete = true; }
         requestBodyCapture.flush();
         try {
@@ -557,6 +560,7 @@ export class RequestMonitoringService {
     matchedPattern?: CoolhandMatchedPattern
   ): Promise<Response> {
     this.interceptedCalls++;
+    const elapsedMs = startTimer();
 
     let callData: CoolhandCallData;
     try {
@@ -624,7 +628,8 @@ export class RequestMonitoringService {
         callData,
         capture,
         (body) => this.patternMatchingService.sanitizeBody(body),
-        this.log.bind(this)
+        this.log.bind(this),
+        elapsedMs
       )
         // Complete once the request body capture has settled too (bounded, so an endless body stream can't block it).
         .then(() => requestBody.waitForCapture())

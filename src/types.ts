@@ -25,6 +25,13 @@ export interface CoolhandCallData {
   status_code: number | null;
   protocol: string;
   /**
+   * Wall-clock milliseconds from request start to response complete (for a stream, to the end of
+   * the stream), sent as `raw_request.duration_ms`. The backend stores it as the log's latency for
+   * providers that don't report their own. Set automatically by the interceptors; manual
+   * submitters (e.g. coolhand-cli) should set it from their own measurement when they have one.
+   */
+  duration_ms?: number;
+  /**
    * `true` (sent as `raw_request.stream_incomplete`) when the response was abandoned before it ended
    * (host cancel/abort/destroy, dropped connection) and `response_body` holds what was read so far.
    * Omitted for a completed response. The backend nulls latency, and tokens unless the provider's final

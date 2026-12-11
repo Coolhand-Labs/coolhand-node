@@ -26,6 +26,7 @@ import { formatErrorMessage } from './utils/format-error.js';
 import { createRequireBase } from './utils/require-base.js';
 import { getState, _resetGlobalState as resetGlobalState } from './utils/global-state.js';
 import { captureRequestChunk, captureRequestBodyInBackground, parseAndSanitizeBody, recordCapturedResponse } from './utils/request-capture.js';
+import { startTimer } from './utils/duration.js';
 import type { PassThrough } from 'stream';
 import { snapshotDeclared } from './utils/declared-context.js';
 
@@ -628,6 +629,7 @@ function interceptRequest(
 ): HttpClientRequest {
   const state = getState();
   state.interceptedCalls++;
+  const elapsedMs = startTimer();
 
   const method = typeof options === 'object' && 'method' in options ? options.method || 'GET' : 'GET';
   const requestId = generateRequestId(url, `${protocol}-${method}`);
@@ -721,6 +723,7 @@ function interceptRequest(
     const finalize = async (ended: boolean): Promise<void> => {
       if (finalized) { return; }
       finalized = true;
+      callData.duration_ms = elapsedMs();
       if (!ended) { callData.stream_incomplete = true; }
       requestBodyCapture.flush();
       try {
@@ -820,6 +823,7 @@ async function interceptFetch(
 ): Promise<Response> {
   const state = getState();
   state.interceptedCalls++;
+  const elapsedMs = startTimer();
 
   const method = getFetchMethod(url, options);
   const urlStr = getFetchURL(url);
@@ -894,7 +898,8 @@ async function interceptFetch(
       callData,
       capture,
       (body) => getState().globalPatternService?.sanitizeBody(body) ?? null,
-      log
+      log,
+      elapsedMs
     )
       // Log once the request body capture has settled too (bounded, so an endless body stream can't block logging).
       .then(() => requestBody.waitForCapture())
