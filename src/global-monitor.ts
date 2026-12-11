@@ -924,7 +924,7 @@ async function interceptFetch(
 
 function buildURL(options: CoolhandRequestOptions | string | URL | any, protocol: string): string {
   // `url` is honored here (not in the shared helper) to preserve this interceptor's existing behavior.
-  if (typeof options === 'object' && !(options instanceof URL) && options.url && !options.href) { return options.url; }
+  if (typeof options === 'object' && !(options instanceof URL) && typeof options.url === 'string' && options.url && !options.href) { return options.url; }
 
   return buildRequestURL(options, protocol);
 }

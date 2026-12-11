@@ -24,7 +24,9 @@ export function extractHostname(value: string): string {
 export function extractRequestHostname(options: CoolhandRequestOptions | string | URL | any): string {
   return typeof options === 'string' ? extractHostname(options) :
     options instanceof URL ? options.hostname :
-    options.hostname || options.host ||
-      (typeof options.url === 'string' ? extractHostname(options.url) : undefined) ||
+    // `options` can be undefined/null: native http(s).request/get accept that, and this runs before
+    // any try/catch in the interception wrappers, so a throw here would break the host's request.
+    options?.hostname || options?.host ||
+      (typeof options?.url === 'string' ? extractHostname(options.url) : undefined) ||
       'unknown';
 }

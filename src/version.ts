@@ -3,7 +3,7 @@
  * Run `npm run sync-version` or `npm run build` to regenerate.
  */
 
-export const PACKAGE_VERSION = '0.20.0';
+export const PACKAGE_VERSION = '0.21.0';
 export const PACKAGE_NAME = 'coolhand-node';
 
 /**
