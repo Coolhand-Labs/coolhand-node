@@ -13,6 +13,7 @@ export { LlmReferenceService, type LlmReferenceServiceConfig } from './LlmRefere
 export { McpService, type McpServiceConfig } from './McpService.js';
 export { ClientFileService, type ClientFileServiceConfig } from './ClientFileService.js';
 export { HelpCenterDocsService, type HelpCenterDocsServiceConfig } from './HelpCenterDocsService.js';
+export { ModelCatalogService, type ModelCatalogServiceConfig } from './ModelCatalogService.js';
 export { ExperimentService, type ExperimentServiceConfig } from './ExperimentService.js';
 export { ExperimentEventService, type ExperimentEventServiceConfig } from './ExperimentEventService.js';
 export { ApprenticeComparisonService, type ApprenticeComparisonServiceConfig } from './ApprenticeComparisonService.js';

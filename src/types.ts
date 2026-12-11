@@ -1248,6 +1248,95 @@ export interface SearchHelpArticlesResponse {
   pagination: Pagination;
 }
 
+// A price as the catalog renders it. Per-token costs are decimals; depending on the server's
+// serializer they arrive as numbers or as decimal strings, so callers should `Number()` them.
+export type ModelCatalogCost = number | string | null;
+
+// One row of GET /api/v2/inference_apis (a model and its pricing). The fields below are the
+// documented ones; the index signature keeps any field the server adds later (more cost fields,
+// capability lists, ...) rather than dropping it, so those are `unknown` until typed here.
+export interface ModelCatalogEntry {
+  /** Present on every list row and on the show response: pass it straight to `getModel`. */
+  slug: string;
+  id?: number;
+  source_api: string;
+  provider?: string | null;
+  model?: string;
+  display_name?: string | null;
+  model_type?: string | null;
+  size_tier?: string | null;
+  context_window?: number | null;
+  max_output_tokens?: number | null;
+  per_input_cost_per_token?: ModelCatalogCost;
+  per_output_cost_per_token?: ModelCatalogCost;
+  per_cached_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_5m_input_cost_per_token?: ModelCatalogCost;
+  per_cache_creation_1h_input_cost_per_token?: ModelCatalogCost;
+  per_cache_storage_cost_per_hour_per_token?: ModelCatalogCost;
+  available_for_bakeoff?: boolean;
+  capabilities?: string[] | null;
+  input_modalities?: string[] | null;
+  output_modalities?: string[] | null;
+  deprecation_notes?: string | null;
+  sources?: string | null;
+  created_at?: string | null;
+  weights_access?: string | null;
+  weights_license?: string | null;
+  knowledge_cutoff?: string | null;
+  deprecated_at?: string | null;
+  updated_at?: string | null;
+  [field: string]: unknown;
+}
+
+// GET /api/v2/inference_apis/:slug: the list fields plus batch/reasoning costs and the show-only
+// records below. Their inner shapes are not stable enough to type field by field, hence `unknown`.
+export interface ModelDetail extends ModelCatalogEntry {
+  not_human_reviewed?: boolean;
+  per_input_cost_batch_per_token?: ModelCatalogCost;
+  per_output_cost_batch_per_token?: ModelCatalogCost;
+  per_reasoning_output_cost_per_token?: ModelCatalogCost;
+  last_change_detected_at?: string | null;
+  pricing_tiers?: unknown[];
+  edge_model?: unknown;
+  downstep_model?: unknown;
+  history?: unknown[];
+}
+
+// A string, or a list the SDK comma-joins for the wire (`capability=vision,function_calling`).
+export type ModelCatalogList = string | string[];
+
+// Filters for searchModels, applied by GET /api/v2/inference_apis. The endpoint is public and
+// returns a bare array: there is no pagination. The named fields map to Ransack `q[...]`
+// predicates or to plain query keys; anything else goes through `predicates`.
+export interface SearchModelsParams {
+  /** `q[source_api_eq]`: exact source API, e.g. "openai". */
+  sourceApi?: string;
+  /** `q[provider_eq]`: exact provider. */
+  provider?: string;
+  /** `q[model_cont]`: case-insensitive substring of the model name. */
+  model?: string;
+  /** `q[model_type_eq]`: exact model type. */
+  modelType?: string;
+  /** `q[s]`: Ransack sort expression, e.g. "per_input_cost asc". */
+  sort?: string;
+  /** Required capabilities, comma-joined into `capability`. */
+  capability?: ModelCatalogList;
+  /** Accepted input modalities, comma-joined into `input_modality`. */
+  inputModality?: ModelCatalogList;
+  /** Produced output modalities, comma-joined into `output_modality`. */
+  outputModality?: ModelCatalogList;
+  /** `true` returns only bake-off models, `false` only the others; omit for no filter. */
+  availableForBakeoff?: boolean;
+  /** `false` hides models already retired (one with a future `deprecated_at` is still returned); the server includes them by default. */
+  includeDeprecated?: boolean;
+  /**
+   * Any other Ransack predicate over the ransackable fields (`per_input_cost_lt`, `context_window_gteq`,
+   * `weights_access_eq`, ...), each sent as `q[<key>]=<value>`. Named fields win on a clash.
+   */
+  predicates?: Record<string, string | number | boolean>;
+}
+
 // The `step_type` values GET /api/v2/step_templates accepts as a filter; anything else is a 422.
 export type StepTemplateType = 'prompt_step' | 'tool_step';
 

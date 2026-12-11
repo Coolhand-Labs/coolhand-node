@@ -1,4 +1,4 @@
-import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams, ListOptimizationsParams, ListOptimizationsResponse, OptimizationDetail, ApprenticeComparisonParams, ApprenticeComparisonResponse } from './types.js';
+import { CoolhandOptions, CoolhandCallData, CoolhandLogResponse, CoolhandStats, LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, CoolhandMatchedPattern, SearchFeedbackParams, SearchFeedbackResponse, LLMRequestLogFeedbackDetail, GetLogContentOptions, GetLogContentSliceOptions, GetLogContentSearchOptions, LlmRequestLogContent, LlmRequestLogContentFull, LlmRequestLogContentSearchResult, SearchLogsParams, SearchLogsResponse, FailureSummaryParams, FailureSummaryResponse, SearchTemplatesParams, SearchTemplatesResponse, GetTemplateOptions, LlmRequestTemplateDetail, ListStepTemplatesParams, ListStepTemplatesResponse, GetStepTemplateOptions, StepTemplate, SearchWorkloadsParams, SearchWorkloadsResponse, WorkloadSummary, RealizedSavings, CoolhandClientFilePayload, CoolhandClientFileResponse, ClientFileStatus, DownloadedClientFile, ListClientFilesParams, ListClientFilesResponse, SearchReferencedFilesParams, SearchReferencedFilesResponse, ListReferencedFileSessionsParams, ListReferencedFileSessionsResponse, LinkFeedbackOptions, OptimizationFeedbackLink, BulkLinkFeedbackResult, UpsertWorkloadParams, UpsertWorkloadResponse, UpsertTemplateParams, UpsertTemplateResponse, SearchHelpArticlesParams, SearchHelpArticlesResponse, HelpArticle, HelpCategory, ListExperimentsParams, ListExperimentsResponse, ExperimentDetail, ExperimentStatusInfo, RegisterExperimentParams, UpdateExperimentParams, ListOptimizationsParams, ListOptimizationsResponse, OptimizationDetail, ApprenticeComparisonParams, ApprenticeComparisonResponse, SearchModelsParams, ModelCatalogEntry, ModelDetail } from './types.js';
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { RequestMonitoringService } from './services/RequestMonitoringService.js';
 import { LoggingService } from './services/LoggingService.js';
@@ -12,6 +12,7 @@ import { OptimizationService } from './services/OptimizationService.js';
 import { OptimizationFeedbackLinkService } from './services/OptimizationFeedbackLinkService.js';
 import { LlmReferenceService } from './services/LlmReferenceService.js';
 import { HelpCenterDocsService } from './services/HelpCenterDocsService.js';
+import { ModelCatalogService } from './services/ModelCatalogService.js';
 import { ExperimentService } from './services/ExperimentService.js';
 import { ExperimentEventService } from './services/ExperimentEventService.js';
 import { ApprenticeComparisonService } from './services/ApprenticeComparisonService.js';
@@ -32,6 +33,7 @@ export class Coolhand {
   private llmReferenceService: LlmReferenceService;
   private helpCenterDocsService: HelpCenterDocsService;
   private optimizationService: OptimizationService;
+  private modelCatalogService: ModelCatalogService;
   private optimizationFeedbackLinkService: OptimizationFeedbackLinkService;
   private experimentService: ExperimentService;
   private experimentEventService: ExperimentEventService;
@@ -82,6 +84,7 @@ export class Coolhand {
     this.llmReferenceService = new LlmReferenceService(serviceConfig);
     this.helpCenterDocsService = new HelpCenterDocsService(serviceConfig);
     this.optimizationService = new OptimizationService(serviceConfig);
+    this.modelCatalogService = new ModelCatalogService(serviceConfig);
     this.optimizationFeedbackLinkService = new OptimizationFeedbackLinkService(serviceConfig);
     this.experimentService = new ExperimentService(serviceConfig);
     this.experimentEventService = new ExperimentEventService(serviceConfig);
@@ -612,6 +615,31 @@ export class Coolhand {
    */
   public async listHelpCategories(): Promise<HelpCategory[]> {
     return this.helpCenterDocsService.listHelpCategories();
+  }
+
+  /**
+   * Search the public model and pricing catalog (`GET /api/v2/inference_apis`). Read-only. This instance's
+   * key is sent, and lifts the 1-request-per-minute anonymous limit only if it is the private key.
+   * To read it with no key at all, use `ModelCatalogService` directly. See `ModelCatalogService#searchModels`/`docs/model-catalog.md`.
+   *
+   * @returns The bare array the endpoint renders (no pagination).
+   * @throws Error on network failure, a non-JSON body or a body that is not an array. A non-2xx
+   *   response throws an {@link HttpError} whose `status` holds the HTTP status code (`400` bad
+   *   filter, `401` invalid key, `429` rate limited).
+   */
+  public async searchModels(params?: SearchModelsParams): Promise<ModelCatalogEntry[]> {
+    return this.modelCatalogService.searchModels(params);
+  }
+
+  /**
+   * Fetch one catalog model by slug, with its full pricing record. See `ModelCatalogService#getModel`.
+   *
+   * @throws Error if `slug` is blank or a bare dot-segment, or on network failure. A non-2xx
+   *   response throws an {@link HttpError} whose `status` holds the HTTP status code (`404` for an
+   *   unknown slug).
+   */
+  public async getModel(slug: string): Promise<ModelDetail> {
+    return this.modelCatalogService.getModel(slug);
   }
 
   /**
