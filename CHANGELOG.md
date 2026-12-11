@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.21.0] - 2026-12-11
+
+### ✨ New Features
+- **Every captured request now carries `raw_request.duration_ms`.** All four interception paths (global monitoring and the `Coolhand` class, each over `fetch` and `http`/`https`) time the call on a monotonic clock (`performance.now()`, rounded to 0.01 ms) from the moment the request is intercepted to the moment the response ends. For a streamed response that is the end of the stream, not the first byte; a 4xx/5xx response reports its real elapsed time; and a stream cut off (`stream_incomplete`) reports the time until it was cut off. Requests that fail before any response arrives (a refused connection, a thrown `fetch()` error) are not logged, so they carry no duration. The backend stores it as the log's `latency_ms` for providers that don't report their own latency. `CoolhandCallData` gains an optional `duration_ms`, so manual submitters can send their own measurement. See `docs/global-monitoring.md` and `docs/manual-submission.md`. ([#340](https://github.com/Coolhand-Labs/coolhand-node/issues/340), [#341](https://github.com/Coolhand-Labs/coolhand-node/pull/341))
+- **`getWorkload(id)` fetches one workload by its hashid** over `GET /api/v2/workloads/:id` (also on `Coolhand`), returning the same `WorkloadSummary` as a `searchWorkloads` row but without `metrics` or `templates`. It needs your **private** API key, throws `HttpError` (with `.status`) on a non-2xx response (`404` for an unknown id or one belonging to another client), and refuses a blank or bare `.`/`..` id before any request is made. `WorkloadSummary` also gains the fields the endpoint renders: `external_key`, `reporter`, `maturity`, `maturity_override` and `archive_suggested`. See `docs/workload-search.md`. ([#330](https://github.com/Coolhand-Labs/coolhand-node/issues/330), [#331](https://github.com/Coolhand-Labs/coolhand-node/pull/331))
+- **`getExperiment(id)`'s `result` is now typed, and fields the SDK doesn't know are kept.** `ExperimentDetail.result` was `Record<string, unknown>`; it is now an `ExperimentResult` with the evaluation `window` and, in `metrics`, every metric as a map of arm key to that arm's score (`n`, `value`, `delta`, `z`, `confidence`, `p_winner`, `note`, plus `conversions` on rate metrics and `mean`/`stddev` on average ones). `result` is `{}` until the first nightly evaluation has run, so `window` and `metrics` are optional. The experiment, its evaluation and each score carry an index signature, so fields the server adds later reach you without an SDK release. See "Reading an evaluation" in `docs/experiments.md`. ([#336](https://github.com/Coolhand-Labs/coolhand-node/issues/336), [#337](https://github.com/Coolhand-Labs/coolhand-node/pull/337))
+
+### ⚠️ Upgrade Notes
+- **Logs from `fetch` and `http`/`https` captures will now have a `latency_ms`.** Nothing in your code changes, but dashboards and the experiment `latency` signal that were empty for Node clients will start to fill in. The duration is the SDK's own wall-clock measurement, so for a streamed response it includes the whole stream. ([#341](https://github.com/Coolhand-Labs/coolhand-node/pull/341))
+- **`ExperimentDetail.result` has a new TypeScript type.** Code that read it as an untyped record keeps compiling (the new types carry index signatures), and the properties you could already read are unchanged. Reading `result.metrics` now needs the `?.` it was always going to need, since it is absent before the first evaluation. ([#337](https://github.com/Coolhand-Labs/coolhand-node/pull/337))
+
+### 🔒 Security
+- **Global monitoring no longer throws into the host when `http.request()`/`http.get()`/`https.request()`/`https.get()` is called with `undefined` or `null` options.** Node accepts those (it targets `localhost`), but the patched functions logged the request's hostname before any error handling and threw `Cannot read properties of undefined (reading 'hostname')`, for every request on the process, not only matched LLM hosts. The hostname lookup now treats missing options as `unknown`, in both global monitoring and the `Coolhand` class. Found in the release red-team.
+- **A custom `patternsFile` entry with an empty-string path (`"paths": [""]`) no longer matches every request.** An empty string is a substring of every pathname, so with `allowPathMatchAcrossDomains` it matched every host, and with `requiresPathMatch` every path on the domain, capturing traffic you never listed. Empty path entries are now dropped with a warning (like wildcard-only domains already are), and the other entries of the pattern keep working. Found in the release red-team.
+
+### 🧹 Internal
+- **Bumped the dev-only `handlebars` dependency from 4.7.9 to 4.7.10** (lockfile only; it is a transitive dependency of `ts-jest` and isn't shipped), picking up its upstream security fixes. ([#326](https://github.com/Coolhand-Labs/coolhand-node/pull/326))
+
+### 🔧 Build & CI
+- **Bumped `actions/setup-node` from 7.1.0 to 7.2.0** in the CI and publish workflows. ([#335](https://github.com/Coolhand-Labs/coolhand-node/pull/335))
+
 ## [0.20.0] - 2026-12-03
 
 ### ✨ New Features
