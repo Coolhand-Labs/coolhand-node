@@ -321,14 +321,16 @@ See [docs/step-templates.md](./docs/step-templates.md) for the parameters, `metr
 
 ## Reading Workloads and Cost Metrics
 
-`searchWorkloads` lists your workloads, and `includeMetrics` adds the dashboard's cost and
-performance numbers to workloads and templates, over a rolling `daysBack` window or an explicit
-`since`/`until` one. `searchLogs` returns a per-log `cost` and can filter and sort on it. All need
+`searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and
+`includeMetrics` adds the dashboard's cost and performance numbers to workloads and templates, over
+a rolling `daysBack` window or an explicit `since`/`until` one. `searchLogs` returns a per-log `cost` and can filter and sort on it. All need
 your **private** API key:
 
 ```typescript
 const { workloads } = await coolhand.searchWorkloads({ includeMetrics: true, daysBack: 30 });
 workloads[0].metrics?.total_cost;
+
+const workload = await coolhand.getWorkload(workloads[0].id);
 
 const { logs } = await coolhand.searchLogs({
   since: new Date('2026-09-01T00:00:00Z'),
@@ -675,7 +677,7 @@ API key (the public key 401s) — same as the read methods below. See
 but need a client admin's **per-user** API key rather than the client-level private key.
 
 Read methods (`searchFeedback`, `getFeedback`, `searchLogs`, `getLogContent`, `failureSummary`, `searchTemplates`,
-`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
+`getTemplate`, `listStepTemplates`, `getStepTemplate`, `searchWorkloads`, `getWorkload`, `getRealizedSavings`, `searchReferencedFiles`, `listReferencedFileSessions`, `searchHelpArticles`, `getHelpArticle`, `listHelpCategories`) throw instead, since callers
 need to react to the result — a non-2xx response throws an `HttpError` with the status code
 attached; see [docs/feedback-search.md](./docs/feedback-search.md),
 [docs/log-search.md](./docs/log-search.md), [docs/template-search.md](./docs/template-search.md), [docs/step-templates.md](./docs/step-templates.md),

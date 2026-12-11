@@ -1,8 +1,8 @@
 # Reading Workloads (Search)
 
 `searchWorkloads()` lists your workloads — the groups of prompt templates that make up one task or
-agent — optionally with a cost and performance `metrics` rollup per workload. It is read-only, and
-there is no per-workload endpoint. To create or rename a workload, see
+agent — optionally with a cost and performance `metrics` rollup per workload, and `getWorkload(id)`
+fetches one by its hashid. Both are read-only. To create or rename a workload, see
 [declared-workloads.md](./declared-workloads.md).
 
 **Auth:** requires your **private** API key, passed as `apiKey` in the `Coolhand` constructor. The
@@ -60,9 +60,14 @@ counters, same SQL as the dashboard. See [Metrics in template-search.md](./templ
       id: 'j35494sql6yd',            // hashid
       name: 'Agent Engineering',
       description: null,
+      external_key: 'agent-engineering', // null unless declared by key
+      reporter: null,
       archived: false,
       system: false,
       merged: false,
+      maturity: 'stable',            // development | maturing | stable | dormant; null until calculated
+      maturity_override: null,       // development | maturing | stable; set in the dashboard, wins over maturity
+      archive_suggested: false,      // true once dormant for over a week
       template_count: 2,             // active templates
       draft_template_count: 1,
       log_count: 160,                // every log on any of its templates, all generators
@@ -82,6 +87,18 @@ sends, never computed from the array length.
 `log_count` counts every log attached to any of the workload's templates, so it can exceed the sum
 of the templates' own `log_count`, which counts only directly-collected client logs.
 
+## `getWorkload(id)`
+
+```typescript
+const workload = await coolhand.getWorkload('j35494sql6yd');
+workload.name; // 'Agent Engineering'
+```
+
+`id` is the workload hashid, the `id` from `searchWorkloads`. Returns one `WorkloadSummary` with the
+same fields as a list row, except there is no `metrics` or `templates` (those are list-only). It is
+not filtered beyond ownership: archived and system workloads are returned too. A blank `id` or a bare
+`.`/`..` throws before any request is made.
+
 ## Errors
 
 Throws an `HttpError` (exported from `coolhand-node`) on a non-2xx response, with the HTTP status on
@@ -90,8 +107,9 @@ Throws an `HttpError` (exported from `coolhand-node`) on a non-2xx response, wit
 | Status | When |
 |---|---|
 | `401` | No API key, an invalid key, or the public key (which cannot read) |
+| `404` | `getWorkload` only: the id does not exist or belongs to another client (existence is not disclosed) |
 | `422` | A malformed `since`/`until`, a `since` not before `until`, a window over 365 days, or a bad `daysBack` (errors on the `since`/`until` key). Only checked when `includeMetrics` is set |
-| `504` | An aggregate exceeded the backend's statement timeout. Retryable: narrow with `search` or a smaller `per` |
+| `504` | An aggregate exceeded the backend's statement timeout. Retryable: narrow `searchWorkloads` with `search` or a smaller `per`; `getWorkload` has nothing to narrow, so retry as is |
 
 An invalid `Date` for `since`/`until`, network failures and non-JSON bodies throw a plain `Error`
 without a `status`.

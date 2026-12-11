@@ -25,9 +25,14 @@ function buildWorkload(overrides: Partial<WorkloadSummary> = {}): WorkloadSummar
     id: 'j35494sql6yd',
     name: 'Agent Engineering',
     description: null,
+    external_key: null,
+    reporter: null,
     archived: false,
     system: false,
     merged: false,
+    maturity: null,
+    maturity_override: null,
+    archive_suggested: false,
     template_count: 2,
     draft_template_count: 1,
     log_count: 160,
@@ -228,6 +233,60 @@ describe('WorkloadService', () => {
       (global as any).fetch = mockGetFetch('<html>502 Bad Gateway</html>');
 
       await expect(newService().searchWorkloads()).rejects.toThrow('Workload response was not valid JSON');
+    });
+  });
+
+  describe('getWorkload', () => {
+    it('fetches the single-workload route with no query string and returns the workload as-is', async () => {
+      const workload = buildWorkload({ id: 'j35494sql6yd', archived: true, maturity: 'dormant', archive_suggested: true });
+      let capturedUrl: string | undefined;
+      let capturedOptions: any;
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string, options: any) => {
+        capturedUrl = url;
+        capturedOptions = options;
+        return { ok: true, status: 200, text: jest.fn().mockResolvedValue(JSON.stringify(workload)), headers: new Headers() };
+      });
+
+      const result = await newService().getWorkload('j35494sql6yd');
+
+      expect(capturedUrl).toBe('https://coolhandlabs.com/api/v2/workloads/j35494sql6yd');
+      expect(capturedOptions.method).toBe('GET');
+      expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
+      expect(result).toEqual(workload);
+    });
+
+    it('percent-encodes the id as one path segment', async () => {
+      const seen = captureUrl();
+
+      await newService().getWorkload('a/b c');
+
+      expect(seen.url().pathname).toBe('/api/v2/workloads/a%2Fb%20c');
+    });
+
+    it.each(['', '   ', '.', '..'])('throws before issuing a request for the id %j', async (id) => {
+      const fetchMock = jest.fn();
+      (global as any).fetch = fetchMock;
+
+      await expect(newService().getWorkload(id)).rejects.toThrow('getWorkload: id must be a non-empty string');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('throws an HttpError carrying 404 for an unknown id', async () => {
+      (global as any).fetch = mockGetFetch({ errors: { base: ['not found'] } }, { ok: false, status: 404 });
+
+      await expect(newService().getWorkload('nope')).rejects.toMatchObject({ name: 'HttpError', status: 404 });
+    });
+
+    it('throws an HttpError carrying 401 for a missing or public key', async () => {
+      (global as any).fetch = mockGetFetch({ error: 'Invalid API key' }, { ok: false, status: 401 });
+
+      await expect(newService().getWorkload('abc')).rejects.toMatchObject({ name: 'HttpError', status: 401 });
+    });
+
+    it('throws an HttpError carrying 504 on a statement timeout', async () => {
+      (global as any).fetch = mockGetFetch({ errors: { system: ['timeout'] } }, { ok: false, status: 504 });
+
+      await expect(newService().getWorkload('abc')).rejects.toMatchObject({ name: 'HttpError', status: 504 });
     });
   });
 

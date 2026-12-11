@@ -796,15 +796,28 @@ export interface WorkloadTemplate {
   system_prompt_pattern: string | null;
 }
 
-// A workload as rendered by the list endpoint.
+/** How settled a workload is. `maturity_override` (set in the dashboard) takes precedence over the
+ *  calculated `maturity` and can never be `dormant`. */
+export type WorkloadMaturity = 'development' | 'maturing' | 'stable' | 'dormant';
+export type WorkloadMaturityOverride = Exclude<WorkloadMaturity, 'dormant'>;
+
+// A workload as rendered by the list endpoint and by getWorkload.
 export interface WorkloadSummary {
   /** The workload hashid (a string, never the integer primary key) — key on this. */
   id: string;
   name: string;
   description: string | null;
+  /** The stable key from `upsertWorkload`; null for a workload that was never declared by key. */
+  external_key: string | null;
+  reporter: string | null;
   archived: boolean;
   system: boolean;
   merged: boolean;
+  /** Null until the first calculation. */
+  maturity: WorkloadMaturity | null;
+  maturity_override: WorkloadMaturityOverride | null;
+  /** True once a workload has been dormant for over a week. */
+  archive_suggested: boolean;
   /** Active templates. */
   template_count: number;
   draft_template_count: number;
