@@ -349,8 +349,9 @@ your **private** API key:
 ```typescript
 const { workloads } = await coolhand.searchWorkloads({ includeMetrics: true, daysBack: 30 });
 workloads[0].metrics?.total_cost;
+workloads[0].url; // dashboard link, e.g. https://coolhandlabs.com/c/<client>/workloads/Super-Agent
 
-const workload = await coolhand.getWorkload(workloads[0].id);
+const workload = await coolhand.getWorkload(workloads[0].id); // by hashid; a slug works too
 
 const { logs } = await coolhand.searchLogs({
   since: new Date('2026-09-01T00:00:00Z'),

@@ -2,7 +2,7 @@
 
 `searchWorkloads()` lists your workloads — the groups of prompt templates that make up one task or
 agent — optionally with a cost and performance `metrics` rollup per workload, and `getWorkload(id)`
-fetches one by its hashid. Both are read-only. To create or rename a workload, see
+fetches one by its hashid or slug. Both are read-only. To create or rename a workload, see
 [declared-workloads.md](./declared-workloads.md).
 
 **Auth:** requires your **private** API key, passed as `apiKey` in the `Coolhand` constructor. The
@@ -10,6 +10,12 @@ public key is write-only on this API and is rejected exactly like an invalid key
 
 **IDs:** a workload's `id` is its **hashid**, a string, never an integer. It is what the `workloadId`
 filter on `searchTemplates` and `searchLogs` expects, and the stable key to use for your own records.
+
+**Slugs and URLs:** each workload also has a `slug`, derived from its name (unique per client,
+case-insensitive), and a `url`, its canonical dashboard link (the slug is the last segment, e.g.
+`https://coolhandlabs.com/c/<client>/workloads/Super-Agent`). `slug` is `null` for a workload the
+server's backfill has not reached yet, and it **changes when the workload is renamed**, so store `id`
+(or your `key`) rather than the slug. Both are absent from a server that predates slugs.
 
 **Scoping:** the client is always derived from your API key. There is deliberately no `clientId`
 parameter.
@@ -58,6 +64,8 @@ counters, same SQL as the dashboard. See [Metrics in template-search.md](./templ
   workloads: [
     {
       id: 'j35494sql6yd',            // hashid
+      slug: 'Agent-Engineering',     // string | null
+      url: 'https://coolhandlabs.com/c/acme/workloads/Agent-Engineering',
       name: 'Agent Engineering',
       description: null,
       external_key: 'agent-engineering', // null unless declared by key
@@ -90,11 +98,13 @@ of the templates' own `log_count`, which counts only directly-collected client l
 ## `getWorkload(id)`
 
 ```typescript
-const workload = await coolhand.getWorkload('j35494sql6yd');
+const workload = await coolhand.getWorkload('j35494sql6yd');     // by hashid
+const sameOne = await coolhand.getWorkload('Agent-Engineering'); // by slug, case-insensitive
 workload.name; // 'Agent Engineering'
 ```
 
-`id` is the workload hashid, the `id` from `searchWorkloads`. Returns one `WorkloadSummary` with the
+`id` is the workload hashid (the `id` from `searchWorkloads`) or its slug, passed through as the path
+segment; nothing is resolved client-side. Returns one `WorkloadSummary` with the
 same fields as a list row, except there is no `metrics` or `templates` (those are list-only). It is
 not filtered beyond ownership: archived and system workloads are returned too. A blank `id` or a bare
 `.`/`..` throws before any request is made.
