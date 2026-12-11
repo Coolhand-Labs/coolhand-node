@@ -799,6 +799,29 @@ describe('LoggingService', () => {
       expect(url.searchParams.get('order')).toBe('cost_desc');
     });
 
+    it('sends the experiment_key and experiment_arm filters, alone and together', async () => {
+      const urls: string[] = [];
+      (global as any).fetch = jest.fn().mockImplementation(async (url: string) => {
+        urls.push(url);
+        return { ok: true, status: 200, text: jest.fn().mockResolvedValue(JSON.stringify([])), headers: new Headers() };
+      });
+
+      const service = new LoggingService({ apiKey: 'private-key-123', silent: true });
+      await service.searchLogs({ experimentKey: 'TicketTriage#call/haiku_is_enough', experimentArm: 'challenger', model: 'gpt-4o' });
+      await service.searchLogs({ experimentArm: 'challenger' });
+      await service.searchLogs();
+
+      const [both, armOnly, none] = urls.map((u) => new URL(u).searchParams);
+      expect(both.get('experiment_key')).toBe('TicketTriage#call/haiku_is_enough');
+      expect(both.get('experiment_arm')).toBe('challenger');
+      expect(both.get('model')).toBe('gpt-4o');
+      expect(urls[0]).toContain('experiment_key=TicketTriage%23call%2Fhaiku_is_enough');
+      expect(armOnly.get('experiment_arm')).toBe('challenger');
+      expect(armOnly.has('experiment_key')).toBe(false);
+      expect(none.has('experiment_key')).toBe(false);
+      expect(none.has('experiment_arm')).toBe(false);
+    });
+
     it('sends a min_cost of 0 rather than treating it as unset', async () => {
       let capturedUrl: string | undefined;
       (global as any).fetch = jest.fn().mockImplementation(async (url: string) => {

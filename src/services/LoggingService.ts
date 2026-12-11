@@ -161,6 +161,8 @@ export class LoggingService extends BaseService {
       source_api_result: params.sourceApiResult,
       source_application: params.sourceApplication,
       project_path: params.projectPath,
+      experiment_key: params.experimentKey,
+      experiment_arm: params.experimentArm,
       unmatched_only: params.unmatchedOnly,
       days_back: params.daysBack,
       since: this.toTimestampParam(params.since, 'since'),
