@@ -206,7 +206,16 @@ export class PatternMatchingService {
         }
         return true;
       });
-      return domains.length === pattern.domains.length ? pattern : { ...pattern, domains };
+      // An empty path string is a substring of every pathname, so it would match every request.
+      const paths = pattern.paths?.filter((entry) => {
+        if (entry === '') {
+          if (!this.silent) { console.warn(`⚠️  Coolhand: ignoring empty path in "${pattern.name}" (${sourceFile}) — it would match every request`); }
+          return false;
+        }
+        return true;
+      });
+      const pathsUnchanged = paths === undefined || paths.length === pattern.paths?.length;
+      return domains.length === pattern.domains.length && pathsUnchanged ? pattern : { ...pattern, domains, ...(paths ? { paths } : {}) };
     });
   }
 

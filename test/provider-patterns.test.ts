@@ -378,6 +378,20 @@ describe('provider patterns added for #247', () => {
         expect(svc.matchesAPIPatternFromURL('http://localhost/x')).toBeNull();
       });
 
+      it('ignores an empty path entry so it cannot match every request', () => {
+        const crossDomain = fromFile([{ name: 'Blank', domains: ['a.example.com'], paths: [''], allowPathMatchAcrossDomains: true }]);
+        expect(crossDomain.matchesAPIPatternFromURL('https://unrelated.test/anything')).toBeNull();
+
+        const bound = fromFile([{ name: 'Blank', domains: ['a.example.com'], paths: [''], requiresPathMatch: true }]);
+        expect(bound.matchesAPIPatternFromURL('https://a.example.com/anything')).toBeNull();
+      });
+
+      it('keeps the other path entries when one is empty', () => {
+        const svc = fromFile([{ name: 'Mixed', domains: ['a.example.com'], paths: ['', '/v1/chat'], requiresPathMatch: true }]);
+        expect(svc.matchesAPIPatternFromURL('https://a.example.com/v1/chat')?.pattern.name).toBe('Mixed');
+        expect(svc.matchesAPIPatternFromURL('https://a.example.com/other')).toBeNull();
+      });
+
       it('collapses consecutive wildcards instead of building a backtracking regex', () => {
         const svc = fromFile([{ name: 'Wild', domains: ['svc.***.example.com'] }]);
         expect(svc.matchesAPIPatternFromURL('https://svc.eu1.example.com/x')?.pattern.name).toBe('Wild');
