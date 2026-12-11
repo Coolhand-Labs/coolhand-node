@@ -674,12 +674,7 @@ describe('Coolhand Node Monitor', () => {
     function mockFetch(capture: { body?: any }, response: any) {
       (global as any).fetch = jest.fn().mockImplementation(async (_input: any, options: any) => {
         capture.body = JSON.parse(options.body);
-        return {
-          ok: true,
-          status: 201,
-          json: jest.fn().mockResolvedValue(response),
-          text: jest.fn().mockResolvedValue('')
-        };
+        return new Response(JSON.stringify(response), { status: 201, headers: { 'Content-Type': 'application/json' } });
       });
     }
 
@@ -759,12 +754,7 @@ describe('Coolhand Node Monitor', () => {
       (global as any).fetch = jest.fn().mockImplementation(async (_input: any, options: any) => {
         capture.formData = options.body;
         capture.headers = options.headers;
-        return {
-          ok: true,
-          status: 201,
-          json: jest.fn().mockResolvedValue(response),
-          text: jest.fn().mockResolvedValue('')
-        };
+        return new Response(JSON.stringify(response), { status: 201, headers: { 'Content-Type': 'application/json' } });
       });
     }
 
