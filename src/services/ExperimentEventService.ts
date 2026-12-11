@@ -17,7 +17,9 @@ export const MAX_REGISTRATIONS_AND_ENDINGS_PER_BATCH = 50;
 export const MAX_QUEUED_EVENTS = 10_000;
 /**
  * Bytes of serialized events held while the server is slow or unreachable. The event count alone
- * would allow 10,000 events of up to 128KB (about 1.3GB), so the queue is bounded by size too.
+ * would allow 10,000 events of up to 128KB (about 1.3GB), so the queue is bounded by size too. This
+ * is a budget on serialized (UTF-8) size, not a heap bound: non-Latin-1 text takes up to twice that
+ * as a JS string, and the batch being sent (up to 10MB) has already left the queue and isn't counted.
  */
 export const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
 // The server refuses an ingest-key body over 10MB with a 413; stay a little under it.
@@ -194,7 +196,7 @@ export class ExperimentEventService extends BaseService {
       batch.push(event);
     }
     this.queue = held.concat(this.queue.slice(i));
-    this.queuedBytes = this.queue.reduce((total, event) => total + event.bytes, 0);
+    this.queuedBytes -= batch.reduce((total, event) => total + event.bytes, 0);
     if (this.queue.length === 0) { this.warnedFull = false; }
     return batch;
   }

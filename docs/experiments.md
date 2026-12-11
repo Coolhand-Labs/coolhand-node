@@ -121,7 +121,7 @@ await coolhand.flush(); // before process.exit(), or in a shutdown handler
   and is written to `console.error` (whatever `silent` is, like a failed log submission).
 - The server answers with one result per event; each `rejected` one is logged with its type, key,
   `call_id` or fingerprint, and errors. The rest of the batch is unaffected.
-- At most 10,000 events (and 32 MB of serialized events) are held; past either limit, new ones are dropped with a warning.
+- At most 10,000 events (and 32 MiB of serialized events, not counting the one batch being sent) are held; past either limit, new ones are dropped with a warning.
 - Pending events keep the process alive until they are sent, so a script that simply ends still
   sends them. `process.exit()` does not wait: call `await coolhand.flush()` first (it waits for
   experiment events only; captured logs are sent as each call completes). `flush()`

@@ -85,6 +85,57 @@ describe('Coolhand read-path response bodies are capped', () => {
     const error = await workloads().getWorkload('j35494sql6yd').catch((e) => e);
     expect(error).toBeInstanceOf(HttpError);
     expect((error as HttpError).status).toBe(502);
-    expect(stream.pulled()).toBeLessThan(60);
+    // Only the start of an error body is read (64KB), not everything up to the cap.
+    expect(stream.pulled()).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('the https fallback (no global fetch) reads only what it keeps', () => {
+  const http = require('http');
+  let server: import('http').Server;
+  let baseUrl: string;
+  let status = 200;
+
+  beforeAll(async () => {
+    server = http.createServer((_req: import('http').IncomingMessage, res: import('http').ServerResponse) => {
+      res.writeHead(status, { 'Content-Type': 'text/plain' });
+      const chunk = Buffer.alloc(MB, 0x61);
+      let sent = 0;
+      const write = (): void => {
+        while (sent < 60) {
+          sent += 1;
+          if (!res.write(chunk)) { res.once('drain', write); return; }
+        }
+        res.end();
+      };
+      write();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    status = 200;
+    jest.spyOn(console, 'error').mockImplementation();
+    (global as any).fetch = undefined;
+  });
+
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('does not fail a successful reply because its (discarded) body is over the cap', async () => {
+    const service = new WorkloadService({ apiKey: 'test-key', silent: true, baseUrl });
+    await (service as any).sendRequest({}, 'ok');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('still reports an error reply, with the status, when its body is over the cap', async () => {
+    status = 500;
+    const service = new WorkloadService({ apiKey: 'test-key', silent: true, baseUrl });
+    await (service as any).sendRequest({}, 'ok');
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Request failed: 500'));
   });
 });
