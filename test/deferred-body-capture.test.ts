@@ -8,6 +8,14 @@ const bufferOf = (text: string) => {
 };
 
 describe('createDeferredBodyCapture', () => {
+  it('omits an incomplete UTF-8 suffix when the request exceeds the cap', () => {
+    const buffer = new CappedBuffer(3);
+    buffer.push(Buffer.from('oké'));
+    const assign = jest.fn();
+    createDeferredBodyCapture(buffer, (body) => body, assign, jest.fn()).flush();
+    expect(assign).toHaveBeenCalledWith('ok');
+  });
+
   it('does no work until scheduled, then runs on setImmediate', async () => {
     const sanitize = jest.fn((b: any) => b);
     const assign = jest.fn();

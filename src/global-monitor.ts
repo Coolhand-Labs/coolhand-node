@@ -730,7 +730,7 @@ function interceptRequest(
         try {
           const rawBuffer = responseBuffer.concat();
           const contentEncoding = res.headers?.['content-encoding'];
-          const responseBody = await decompressBuffer(rawBuffer, contentEncoding, log, !ended);
+          const responseBody = await decompressBuffer(rawBuffer, contentEncoding, log, !ended, responseBuffer.isTruncated);
           callData.response_body = parseAndSanitizeBody(
             responseBody,
             (body) => getState().globalPatternService?.sanitizeBody(body) ?? null,
