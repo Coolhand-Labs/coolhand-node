@@ -1,3 +1,5 @@
+import { decodeCapturedText } from './capped-buffer.js';
+
 // zlib is loaded lazily so this module is safe to import in Edge/fetch-only
 // runtimes where Node core modules are unavailable at load time.
 let _zlib: typeof import('zlib') | null | undefined;
@@ -41,17 +43,19 @@ function resolveDecompressed(result: Buffer, resolve: (value: string) => void, o
  * @param onWarn  Optional callback for decompression failure warnings.
  * @param partial  The buffer is a prefix of the body (an abandoned stream): decode as much as the
  *   bytes allow instead of failing on the missing end and logging the compressed bytes as text.
+ * @param truncated  The byte cap cut off the raw buffer. Only affects raw UTF-8 decoding.
  */
 export async function decompressBuffer(
   buffer: Buffer,
   encoding: string | undefined,
   onWarn?: (msg: string) => void,
-  partial = false
+  partial = false,
+  truncated = false
 ): Promise<string> {
-  if (!encoding) { return buffer.toString('utf-8'); }
+  if (!encoding) { return decodeCapturedText(buffer, truncated); }
 
   const zlib = await loadZlib();
-  if (!zlib) { return buffer.toString('utf-8'); }
+  if (!zlib) { return decodeCapturedText(buffer, truncated); }
 
   const enc = encoding.trim().toLowerCase();
   const zlibOptions = {
@@ -68,7 +72,7 @@ export async function decompressBuffer(
       zlib.gunzip(buffer, zlibOptions, (err, result) => {
         if (err) {
           onWarn?.(`⚠️ Decompression failed for encoding '${enc}': ${err.message}`);
-          resolve(buffer.toString('utf-8'));
+          resolve(decodeCapturedText(buffer, truncated));
         } else {
           resolveDecompressed(result, resolve, onWarn);
         }
@@ -89,7 +93,7 @@ export async function decompressBuffer(
         zlib.inflateRaw(buffer, zlibOptions, (rawErr, rawResult) => {
           if (rawErr) {
             onWarn?.(`⚠️ Decompression failed for encoding 'deflate': ${rawErr.message}`);
-            resolve(buffer.toString('utf-8'));
+            resolve(decodeCapturedText(buffer, truncated));
           } else {
             resolveDecompressed(rawResult, resolve, onWarn);
           }
@@ -103,7 +107,7 @@ export async function decompressBuffer(
       zlib.brotliDecompress(buffer, brotliOptions, (err, result) => {
         if (err) {
           onWarn?.(`⚠️ Decompression failed for encoding '${enc}': ${err.message}`);
-          resolve(buffer.toString('utf-8'));
+          resolve(decodeCapturedText(buffer, truncated));
         } else {
           resolveDecompressed(result, resolve, onWarn);
         }
@@ -111,5 +115,5 @@ export async function decompressBuffer(
     });
   }
 
-  return buffer.toString('utf-8');
+  return decodeCapturedText(buffer, truncated);
 }

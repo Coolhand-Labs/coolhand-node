@@ -1,6 +1,14 @@
 import { readCappedResponseText, readCappedRequestText, teeResponseForCapture, CAPTURE_IDLE_TIMEOUT_MS } from '../src/utils/capped-fetch-body';
 
 describe('readCappedResponseText', () => {
+  it('cuts captured text between characters while leaving the host stream intact', async () => {
+    const body = 'é界!';
+    expect(await readCappedResponseText(new Response(body), 4)).toBe('é');
+    const { response, captured } = teeResponseForCapture(new Response(body), 4);
+    expect(await response.text()).toBe(body);
+    expect(await captured).toBe('é');
+  });
+
   it('reads a streamed body up to the cap and reports truncation', async () => {
     const onTruncate = jest.fn();
     const text = await readCappedResponseText(new Response('a'.repeat(100)), 10, onTruncate);

@@ -4,6 +4,13 @@ import { decompressBuffer, MAX_DECOMPRESSED_BYTES } from '../src/utils/decompres
 describe('decompressBuffer', () => {
   const payload = '{"model":"gpt-4","choices":[{"message":{"content":"hello"}}]}';
 
+  it('drops an unfinished character only when the byte cap truncated the raw response', async () => {
+    const raw = Buffer.from('ok界').subarray(0, 4);
+    expect(await decompressBuffer(raw, undefined)).toBe('ok\uFFFD');
+    expect(await decompressBuffer(raw, undefined, undefined, false, true)).toBe('ok');
+    expect(await decompressBuffer(raw, 'identity', undefined, false, true)).toBe('ok');
+  });
+
   it('returns plain text as-is when no encoding is given', async () => {
     const result = await decompressBuffer(Buffer.from(payload), undefined);
     expect(result).toBe(payload);

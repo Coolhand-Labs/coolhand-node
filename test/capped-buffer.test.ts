@@ -1,6 +1,20 @@
 import { CappedBuffer } from '../src/utils/capped-buffer';
 
 describe('CappedBuffer', () => {
+  it('only drops an unfinished character after overflow, without altering the raw bytes', () => {
+    const prefix = '\uFEFFok\uFFFD';
+    const bytes = Buffer.from(prefix + '🙂');
+    const limit = bytes.length - 1;
+    const buffer = new CappedBuffer(limit);
+    buffer.push(bytes.subarray(0, limit - 1));
+    buffer.push(bytes.subarray(limit - 1, limit));
+    expect(buffer.text()).toBe(prefix + '\uFFFD');
+
+    buffer.push(bytes.subarray(limit));
+    expect(buffer.text()).toBe(prefix);
+    expect(buffer.concat()).toEqual(bytes.subarray(0, limit));
+  });
+
   it('concatenates chunks under the cap without truncating', () => {
     const onTruncate = jest.fn();
     const buffer = new CappedBuffer(1024, onTruncate);
