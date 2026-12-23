@@ -257,6 +257,14 @@ export interface LLMRequestLogFeedbackResponse {
   client_id?: string;
   collector?: string;
   coolhand_fingerprint_id?: string;
+  /**
+   * Short reference number for this report (e.g. a wildcard report), to quote when following up.
+   * Returned only when the server provides it; today the REST API does not, so this is `undefined`.
+   * The field name is a proposal pending the server change in
+   * https://github.com/Coolhand-Labs/coolhand/issues/2713 (see also
+   * https://github.com/Coolhand-Labs/coolhand-node/issues/358).
+   */
+  reference_number?: string;
   /** Validation issues encountered while creating this feedback record. */
   warnings?: { message: string; timestamp: string }[];
   /** Hashid of the `FeedbackPartial` generated when this feedback was created with sectional highlighting. */
@@ -297,6 +305,8 @@ export interface LLMRequestLogFeedbackSummary {
   sentiment?: "like" | "dislike" | "neutral";
   creator_type?: "human" | "agent" | "unknown";
   creator_unique_id?: string;
+  /** Reference number for this report, when the server provides it (see {@link LLMRequestLogFeedbackResponse.reference_number}). */
+  reference_number?: string;
   /** Hashid of the associated workload (see {@link LLMRequestLogFeedbackResponse.workload_id}). */
   workload_id?: string | null;
   explanation?: string;

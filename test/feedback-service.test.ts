@@ -73,6 +73,39 @@ describe('FeedbackService', () => {
       expect(result!.explanation).toBe('Great response!');
     });
 
+    it('passes reference_number through when the server returns it', async () => {
+      const mockResponse: LLMRequestLogFeedbackResponse = {
+        id: 'xyz789abc123',
+        llm_request_log_id: null,
+        reference_number: 'k3Jd9QwLm2Xa',
+        created_at: '2023-01-01T00:00:00Z',
+        updated_at: '2023-01-01T00:00:00Z'
+      };
+
+      (global as any).fetch = createMockFetch(mockResponse);
+
+      const service = new FeedbackService({ apiKey: 'test-api-key', silent: true });
+      const result = await service.createFeedback({ explanation: 'Missing tool' });
+
+      expect(result).not.toBeNull();
+      expect(result?.reference_number).toBe('k3Jd9QwLm2Xa');
+    });
+
+    it('leaves reference_number undefined when the server does not return it', async () => {
+      (global as any).fetch = createMockFetch({
+        id: 'xyz789abc123',
+        llm_request_log_id: null,
+        created_at: '2023-01-01T00:00:00Z',
+        updated_at: '2023-01-01T00:00:00Z'
+      });
+
+      const service = new FeedbackService({ apiKey: 'test-api-key', silent: true });
+      const result = await service.createFeedback({ explanation: 'Missing tool' });
+
+      expect(result).not.toBeNull();
+      expect(result?.reference_number).toBeUndefined();
+    });
+
     it('should handle failed API response gracefully', async () => {
       (global as any).fetch = jest.fn().mockResolvedValue({
         ok: false,
