@@ -246,6 +246,10 @@ const feedback = await coolhand.createFeedback({
 - **`creator_unique_id`** 👤 *User Tracking* - Unique ID to match feedback to the end user who created it
 - **`workload_hashid`** 🔗 *Workload Association* - Associate feedback with a specific workload
 
+`createFeedback` resolves to the created record (or `null` on failure). Its optional
+`reference_number` is populated only when the server returns one; the REST API does not yet, so
+treat it as `undefined` for now (tracked in [Coolhand-Labs/coolhand#2713](https://github.com/Coolhand-Labs/coolhand/issues/2713)).
+
 ### Reading Feedback
 
 `searchFeedback` and `getFeedback` read back feedback that's already been submitted. Unlike
