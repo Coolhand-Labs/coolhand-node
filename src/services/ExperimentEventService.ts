@@ -15,6 +15,13 @@ export const MAX_EVENTS_PER_BATCH = 500;
 export const MAX_REGISTRATIONS_AND_ENDINGS_PER_BATCH = 50;
 /** Events held while the server is slow or unreachable; past this, new ones are dropped. */
 export const MAX_QUEUED_EVENTS = 10_000;
+/**
+ * Bytes of serialized events held while the server is slow or unreachable. The event count alone
+ * would allow 10,000 events of up to 128KB (about 1.3GB), so the queue is bounded by size too. This
+ * is a budget on serialized (UTF-8) size, not a heap bound: non-Latin-1 text takes up to twice that
+ * as a JS string, and the batch being sent (up to 10MB) has already left the queue and isn't counted.
+ */
+export const MAX_QUEUED_BYTES = 32 * 1024 * 1024;
 // The server refuses an ingest-key body over 10MB with a 413; stay a little under it.
 const MAX_BATCH_BYTES = 10 * 1024 * 1024 - 1024;
 const BATCH_ENVELOPE_BYTES = '{"events":[]}'.length;
@@ -59,6 +66,7 @@ export class ExperimentEventService extends BaseService {
   private queue: QueuedEvent[] = [];
   private draining: Promise<void> | null = null;
   private drainScheduled = false;
+  private queuedBytes = 0;
   private warnedFull = false;
   private readonly retryDelayMs: number;
 
@@ -101,10 +109,7 @@ export class ExperimentEventService extends BaseService {
         return;
       }
       if (this.queue.length >= MAX_QUEUED_EVENTS) {
-        if (!this.warnedFull) {
-          this.warnedFull = true;
-          this.warn(`experiment event queue is full (${MAX_QUEUED_EVENTS}); dropping new events until it drains`);
-        }
+        this.warnFull(`${MAX_QUEUED_EVENTS} events`);
         return;
       }
       // Serialized now, so a later mutation by the caller can't change what is sent and one
@@ -120,11 +125,22 @@ export class ExperimentEventService extends BaseService {
         this.warn(`dropped a ${type} event: it is larger than the 128KB per-event limit`);
         return;
       }
+      if (this.queuedBytes + bytes > MAX_QUEUED_BYTES) {
+        this.warnFull(`${MAX_QUEUED_BYTES} bytes`);
+        return;
+      }
+      this.queuedBytes += bytes;
       this.queue.push({ json, bytes, capped: type !== 'experiment.exposure', label: labelFor(type, event as Record<string, unknown>) });
       this.scheduleDrain();
     } catch (error) {
       this.warn(`dropped a ${type} event: ${this.describeError(error)}`);
     }
+  }
+
+  private warnFull(limit: string): void {
+    if (this.warnedFull) { return; }
+    this.warnedFull = true;
+    this.warn(`experiment event queue is full (${limit}); dropping new events until it drains`);
   }
 
   private scheduleDrain(): void {
@@ -180,6 +196,7 @@ export class ExperimentEventService extends BaseService {
       batch.push(event);
     }
     this.queue = held.concat(this.queue.slice(i));
+    this.queuedBytes -= batch.reduce((total, event) => total + event.bytes, 0);
     if (this.queue.length === 0) { this.warnedFull = false; }
     return batch;
   }

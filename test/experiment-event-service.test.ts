@@ -2,6 +2,7 @@ import {
   ExperimentEventService,
   ExperimentEventServiceConfig,
   MAX_EVENTS_PER_BATCH,
+  MAX_QUEUED_BYTES,
   MAX_QUEUED_EVENTS,
   MAX_REGISTRATIONS_AND_ENDINGS_PER_BATCH
 } from '../src/services/ExperimentEventService';
@@ -253,6 +254,28 @@ describe('ExperimentEventService', () => {
       for (let i = 0; i < MAX_QUEUED_EVENTS + 1; i += 1) { service.expose(exposure(`again-${i}`)); }
       expect(warn).toHaveBeenCalledTimes(2);
       await service.flush();
+    });
+
+    it(`drops new events once ${MAX_QUEUED_BYTES} bytes are queued, even though the count is far below ${MAX_QUEUED_EVENTS}`, async () => {
+      const fetchMock = acceptAll();
+      const service = newService();
+      // Just under the 128KB per-event limit.
+      const bulky = (i: number): ExperimentExposureEvent => ({ ...exposure(`bulky-${i}`), call_id: `bulky-${i}-${'x'.repeat(120 * 1024)}` });
+      const fits = Math.floor(MAX_QUEUED_BYTES / (120 * 1024 + 300));
+
+      for (let i = 0; i < fits + 50; i += 1) { service.expose(bulky(i)); }
+      expect(warn.mock.calls.filter(([message]) => String(message).includes('queue is full'))).toHaveLength(1);
+
+      await service.flush();
+      const sent = fetchMock.mock.calls.reduce((n, _call, i) => n + sentEvents(fetchMock, i).length, 0);
+      expect(sent).toBeGreaterThan(fits - 5);
+      expect(sent).toBeLessThan(fits + 50);
+
+      // Once drained the byte budget is free again.
+      fetchMock.mockClear();
+      service.expose(bulky(9999));
+      await service.flush();
+      expect(sentEvents(fetchMock)).toHaveLength(1);
     });
 
     it('does not repeat the full-queue warning each time a batch frees room', async () => {

@@ -4,6 +4,7 @@ import { Pagination } from '../types.js';
 import { getCollectorString, CollectionMethod } from '../utils/collector.js';
 import { keyProblem } from '../utils/entity-key.js';
 import { formatErrorMessage } from '../utils/format-error.js';
+import { MAX_DECOMPRESSED_BYTES } from '../utils/decompress.js';
 
 // Treats a missing or non-integer header value (empty string, decimals, hex, negative, garbage
 // text) as absent, falling back rather than propagating a nonsensical value into a response type
@@ -15,6 +16,20 @@ function parseHeaderInt(value: string | null, fallback: number): number {
   }
   const trimmed = value.trim();
   return /^\d+$/.test(trimmed) ? Number(trimmed) : fallback;
+}
+
+// The most response body a Coolhand call will hold in memory. The API's JSON replies are far
+// smaller and the largest file it serves (a client file) is 20MB, so this only stops a misbehaving
+// or compromised `baseUrl` (or a proxy in front of it) from making one read buffer without limit.
+const MAX_RESPONSE_BYTES = MAX_DECOMPRESSED_BYTES;
+// How much of an error body is read (characters on the https fallback, bytes on fetch); `excerpt` uses only the first 2000 characters.
+const ERROR_BODY_READ_LIMIT = 64 * 1024;
+
+class ResponseTooLargeError extends Error {
+  constructor() {
+    super(`response body is larger than ${MAX_RESPONSE_BYTES} bytes`);
+    this.name = 'ResponseTooLargeError';
+  }
 }
 
 export interface BaseServiceConfig {
@@ -288,11 +303,11 @@ export abstract class BaseService {
    */
   private async parseJsonResponse<T>(response: Response, successMessage: string): Promise<T | null> {
     if (response.ok) {
-      const result = await response.json() as T;
+      const result = JSON.parse(await this.readCappedText(response)) as T;
       this.log(successMessage);
       return result;
     } else {
-      const errorText = await response.text();
+      const errorText = await this.readErrorText(response);
       console.error(`❌ Request failed: ${response.status} - ${this.excerpt(errorText)}`);
       return null;
     }
@@ -359,17 +374,43 @@ export abstract class BaseService {
       };
 
       const req = (url.protocol === 'https:' ? https : http).request(options, (res) => {
+        const succeeded = res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300;
+        // Only an error body is kept (for the message excerpt); a 2xx body is read and discarded.
+        // The excerpt keeps 2000 characters, so only the start of an error body is held; the rest is dropped.
         let data = '';
-        res.on('data', (chunk) => data += chunk);
-        res.on('end', () => {
-          if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
+        let received = 0;
+        let settled = false;
+        const finish = (): void => {
+          if (settled) { return; }
+          settled = true;
+          if (succeeded) {
             resolve();
           } else {
             const body = this.excerpt(data);
             console.error(`❌ Request failed: ${res.statusCode} - ${body}`);
             reject(new Error(`HTTP ${res.statusCode}: ${body}`));
           }
+        };
+        // The request timeout is an idle timeout, so a body that keeps streaming never trips it:
+        // stop downloading once enough is read (error body) or the cap is passed (discarded 2xx body).
+        const limit = succeeded ? MAX_RESPONSE_BYTES : ERROR_BODY_READ_LIMIT;
+        // An error body is decoded as it arrives (whole characters, not per-chunk Buffers split
+        // mid-character); a 2xx body is only counted, so it is never turned into strings.
+        if (!succeeded) { res.setEncoding('utf8'); }
+        res.on('data', (chunk: string | Buffer) => {
+          received += typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length;
+          if (typeof chunk === 'string' && data.length < ERROR_BODY_READ_LIMIT) { data += chunk; }
+          if (received >= limit) {
+            res.destroy();
+            finish();
+          }
         });
+        res.on('error', (err) => {
+          if (settled) { return; }
+          settled = true;
+          reject(err);
+        });
+        res.on('end', finish);
       });
 
       req.setTimeout(this.requestTimeoutMs, () => {
@@ -402,10 +443,14 @@ export abstract class BaseService {
     errorPrefix: string
   ): Promise<{ text: string; headers: Headers; status: number }> {
     const res = await this.fetchResponse(url, init, errorPrefix);
-    const text = await res.text().catch(() => '');
     if (!res.ok) {
-      throw new HttpError(`${errorPrefix} (${res.status}): ${this.excerpt(text)}`, res.status);
+      throw new HttpError(`${errorPrefix} (${res.status}): ${this.excerpt(await this.readErrorText(res))}`, res.status);
     }
+    const text = await this.readCappedText(res).catch((err) => {
+      // A body past the cap is a failure; any other read error keeps its established fallback of ''.
+      if (err instanceof ResponseTooLargeError) { throw this.scrubbedError(errorPrefix, err); }
+      return '';
+    });
     return { text, headers: res.headers, status: res.status };
   }
 
@@ -425,15 +470,91 @@ export abstract class BaseService {
   ): Promise<{ bytes: Buffer; headers: Headers }> {
     const res = await this.fetchResponse(url, init, errorPrefix);
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new HttpError(`${errorPrefix} (${res.status}): ${this.excerpt(text)}`, res.status);
+      throw new HttpError(`${errorPrefix} (${res.status}): ${this.excerpt(await this.readErrorText(res))}`, res.status);
     }
     try {
-      return { bytes: Buffer.from(await res.arrayBuffer()), headers: res.headers };
+      return { bytes: await this.readCappedBytes(res), headers: res.headers };
     } catch (err) {
       // The request timeout also bounds the body read, so a slow download surfaces here.
       throw this.scrubbedError(errorPrefix, err);
     }
+  }
+
+  /**
+   * Reads a response body into memory, throwing {@link ResponseTooLargeError} (and cancelling the
+   * rest of the download) once it passes `MAX_RESPONSE_BYTES`. A `Content-Length` over the cap is
+   * refused before reading anything. The request timeout still bounds the read.
+   */
+  private async readCappedBytes(res: Response): Promise<Buffer> {
+    if (parseHeaderInt(res.headers?.get('content-length') ?? null, 0) > MAX_RESPONSE_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new ResponseTooLargeError();
+    }
+    if (!this.hasBodyStream(res)) {
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (bytes.length > MAX_RESPONSE_BYTES) { throw new ResponseTooLargeError(); }
+      return bytes;
+    }
+    const reader = res.body.getReader();
+    const chunks: Buffer[] = [];
+    let received = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) { break; }
+        received += value.length;
+        if (received > MAX_RESPONSE_BYTES) { throw new ResponseTooLargeError(); }
+        chunks.push(Buffer.from(value.buffer, value.byteOffset, value.length));
+      }
+    } catch (err) {
+      // Stop the download on the cap or on a mid-body error (e.g. the request timeout), not just on EOF.
+      await reader.cancel().catch(() => undefined);
+      throw err;
+    }
+    return Buffer.concat(chunks);
+  }
+
+  /**
+   * The start of an error response's body, for the message excerpt: reads at most
+   * `ERROR_BODY_READ_LIMIT` bytes and cancels the rest of the download instead of buffering a body
+   * (up to `MAX_RESPONSE_BYTES`) of which only 2000 characters are shown. Never throws; '' on failure.
+   */
+  private async readErrorText(res: Response): Promise<string> {
+    try {
+      if (!this.hasBodyStream(res)) { return (await res.text()).slice(0, ERROR_BODY_READ_LIMIT); }
+      const reader = res.body.getReader();
+      const chunks: Buffer[] = [];
+      let received = 0;
+      try {
+        while (received < ERROR_BODY_READ_LIMIT) {
+          const { done, value } = await reader.read();
+          if (done) { break; }
+          received += value.length;
+          chunks.push(Buffer.from(value.buffer, value.byteOffset, value.length));
+        }
+      } finally {
+        await reader.cancel().catch(() => undefined);
+      }
+      return new TextDecoder().decode(Buffer.concat(chunks));
+    } catch {
+      return '';
+    }
+  }
+
+  /** {@link readCappedBytes} decoded as UTF-8 (a BOM is stripped, as `Response#text()` does). */
+  private async readCappedText(res: Response): Promise<string> {
+    if (!this.hasBodyStream(res)) {
+      const text = await res.text();
+      if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES) { throw new ResponseTooLargeError(); }
+      return text;
+    }
+    return new TextDecoder().decode(await this.readCappedBytes(res));
+  }
+
+  // A real `Response` with a body always has a stream; a body-less one (204) and the stand-ins some
+  // runtimes and test doubles use don't, so those fall back to the whole-body readers.
+  private hasBodyStream(res: Response): res is Response & { body: ReadableStream<Uint8Array> } {
+    return typeof res.body?.getReader === 'function';
   }
 
   /**
