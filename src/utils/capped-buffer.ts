@@ -39,9 +39,19 @@ export class CappedBuffer {
     return Buffer.concat(this.chunks);
   }
 
+  text(): string {
+    return decodeCapturedText(this.concat(), this.truncated);
+  }
+
   private markTruncated(): void {
     if (this.truncated) { return; }
     this.truncated = true;
     this.onTruncate?.();
   }
+}
+
+export function decodeCapturedText(bytes: Buffer, truncated: boolean): string {
+  if (!truncated) { return bytes.toString('utf-8'); }
+  // Leave an incomplete final character pending. Keep any BOM, as Buffer.toString does.
+  return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes, { stream: true });
 }

@@ -1,3 +1,4 @@
+import { decodeCapturedText } from './capped-buffer.js';
 import { readCappedRequestText } from './capped-fetch-body.js';
 import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 
@@ -104,10 +105,10 @@ async function initBodyToText(body: unknown, maxBytes: number): Promise<string |
     return body.toString().slice(0, maxBytes);
   }
   if (ArrayBuffer.isView(body)) {
-    return Buffer.from(body.buffer, body.byteOffset, Math.min(body.byteLength, maxBytes)).toString('utf-8');
+    return decodeCapturedText(Buffer.from(body.buffer, body.byteOffset, Math.min(body.byteLength, maxBytes)), body.byteLength > maxBytes);
   }
   if (body instanceof ArrayBuffer) {
-    return Buffer.from(body, 0, Math.min(body.byteLength, maxBytes)).toString('utf-8');
+    return decodeCapturedText(Buffer.from(body, 0, Math.min(body.byteLength, maxBytes)), body.byteLength > maxBytes);
   }
   if (typeof Blob !== 'undefined' && body instanceof Blob) {
     return TEXT_BLOB_TYPE.test(body.type) ? body.slice(0, maxBytes).text() : null;

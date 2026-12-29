@@ -28,7 +28,7 @@ export function createDeferredBodyCapture(
     if (done) { return; }
     done = true;
     try {
-      assign(parseAndSanitizeBody(buffer.concat().toString('utf-8'), sanitize, onError));
+      assign(parseAndSanitizeBody(buffer.text(), sanitize, onError));
     } catch (err) {
       onError(err);
     }

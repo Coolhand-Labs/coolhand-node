@@ -1,3 +1,5 @@
+import { decodeCapturedText } from './capped-buffer.js';
+
 // zlib is loaded lazily so this module is safe to import in Edge/fetch-only
 // runtimes where Node core modules are unavailable at load time.
 let _zlib: typeof import('zlib') | null | undefined;
@@ -23,9 +25,15 @@ export const MAX_DECOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB
 // A throw here would otherwise escape the zlib callback as an uncaughtException
 // (it runs after the wrapping Promise executor has already returned, so the
 // Promise machinery can't catch it) — guard it and degrade gracefully instead.
-function resolveDecompressed(result: Buffer, resolve: (value: string) => void, onWarn?: (msg: string) => void): void {
+function resolveDecompressed(
+  result: Buffer,
+  resolve: (value: string) => void,
+  onWarn?: (msg: string) => void,
+  truncated = false
+): void {
   try {
-    resolve(result.toString('utf-8'));
+    // A truncated compressed stream inflates to a prefix of the body, which can end mid-character too.
+    resolve(decodeCapturedText(result, truncated));
   } catch (err: any) {
     onWarn?.(`⚠️ Decompressed output too large to convert to a string: ${err?.message}`);
     resolve('');
@@ -41,17 +49,20 @@ function resolveDecompressed(result: Buffer, resolve: (value: string) => void, o
  * @param onWarn  Optional callback for decompression failure warnings.
  * @param partial  The buffer is a prefix of the body (an abandoned stream): decode as much as the
  *   bytes allow instead of failing on the missing end and logging the compressed bytes as text.
+ * @param truncated  The byte cap cut off the raw buffer, so decoded text (raw, or inflated from the truncated
+ *   stream) drops a trailing incomplete UTF-8 character.
  */
 export async function decompressBuffer(
   buffer: Buffer,
   encoding: string | undefined,
   onWarn?: (msg: string) => void,
-  partial = false
+  partial = false,
+  truncated = false
 ): Promise<string> {
-  if (!encoding) { return buffer.toString('utf-8'); }
+  if (!encoding) { return decodeCapturedText(buffer, truncated); }
 
   const zlib = await loadZlib();
-  if (!zlib) { return buffer.toString('utf-8'); }
+  if (!zlib) { return decodeCapturedText(buffer, truncated); }
 
   const enc = encoding.trim().toLowerCase();
   const zlibOptions = {
@@ -68,9 +79,9 @@ export async function decompressBuffer(
       zlib.gunzip(buffer, zlibOptions, (err, result) => {
         if (err) {
           onWarn?.(`⚠️ Decompression failed for encoding '${enc}': ${err.message}`);
-          resolve(buffer.toString('utf-8'));
+          resolve(decodeCapturedText(buffer, truncated));
         } else {
-          resolveDecompressed(result, resolve, onWarn);
+          resolveDecompressed(result, resolve, onWarn, truncated);
         }
       });
     });
@@ -83,15 +94,15 @@ export async function decompressBuffer(
     return new Promise((resolve) => {
       zlib.inflate(buffer, zlibOptions, (err, result) => {
         if (!err) {
-            resolveDecompressed(result, resolve, onWarn);
+            resolveDecompressed(result, resolve, onWarn, truncated);
             return;
           }
         zlib.inflateRaw(buffer, zlibOptions, (rawErr, rawResult) => {
           if (rawErr) {
             onWarn?.(`⚠️ Decompression failed for encoding 'deflate': ${rawErr.message}`);
-            resolve(buffer.toString('utf-8'));
+            resolve(decodeCapturedText(buffer, truncated));
           } else {
-            resolveDecompressed(rawResult, resolve, onWarn);
+            resolveDecompressed(rawResult, resolve, onWarn, truncated);
           }
         });
       });
@@ -103,13 +114,13 @@ export async function decompressBuffer(
       zlib.brotliDecompress(buffer, brotliOptions, (err, result) => {
         if (err) {
           onWarn?.(`⚠️ Decompression failed for encoding '${enc}': ${err.message}`);
-          resolve(buffer.toString('utf-8'));
+          resolve(decodeCapturedText(buffer, truncated));
         } else {
-          resolveDecompressed(result, resolve, onWarn);
+          resolveDecompressed(result, resolve, onWarn, truncated);
         }
       });
     });
   }
 
-  return buffer.toString('utf-8');
+  return decodeCapturedText(buffer, truncated);
 }

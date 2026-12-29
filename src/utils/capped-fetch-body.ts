@@ -140,7 +140,7 @@ export function teeResponseForCapture(
     finished = true;
     pendingFinalizers.delete(finish);
     clearTimeout(idleTimer);
-    outcome = { text: buffer?.concat().toString('utf-8') ?? '', incomplete: !sourceDone };
+    outcome = { text: buffer?.text() ?? '', incomplete: !sourceDone };
     buffer = null;
     settleCapture();
     // The host's stream closures outlive this settle; a retained resolver would pin `captured`, and its text.
@@ -302,5 +302,5 @@ async function readCappedStream(
   } finally {
     reader.releaseLock();
   }
-  return buffer.concat().toString('utf-8');
+  return buffer.text();
 }
