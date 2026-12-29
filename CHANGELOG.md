@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### ✨ New Features
+- **Feedback responses are typed with an optional `reference_number`.** `LLMRequestLogFeedbackResponse` (and so `LLMRequestLogFeedbackDetail`) and `LLMRequestLogFeedbackSummary` gain `reference_number?: string`, a short reference to quote when following up on a report. It is typed only: the SDK already returns the parsed response body unchanged, and the REST API does not return a reference yet (tracked in Coolhand-Labs/coolhand#2713), so treat it as `undefined` for now. The field name is a proposal until that server change lands. ([#358](https://github.com/Coolhand-Labs/coolhand-node/issues/358), [#359](https://github.com/Coolhand-Labs/coolhand-node/pull/359))
+
+### 🐛 Bug Fixes
+- **A captured request or response body that hits the 50 MiB cap now ends on a whole UTF-8 character.** When the cap cut a multi-byte character in two, the logged text ended in a stray `�` (U+FFFD). The incomplete character is now dropped, for `http`/`https` and `fetch` capture, request and response bodies, and for compressed (gzip, deflate, Brotli) bodies cut off by the cap. Only the captured copy changes: the bytes and stream your code receives are untouched. ([#234](https://github.com/Coolhand-Labs/coolhand-node/issues/234), [#357](https://github.com/Coolhand-Labs/coolhand-node/pull/357), thanks @Boulea7)
+
+### 🔒 Security
+- **The experiment event queue and every Coolhand API read are now bounded by bytes, not only by count.** The queue held at most 10,000 events, but each event may be up to 128 KB, so a backlog (Coolhand slow or unreachable) could hold about 1.3 GB of serialized JSON; it now also stops at 32 MiB of serialized events, dropping new ones with the existing once-per-backlog "queue is full" warning until it drains. Separately, every Coolhand read took the whole response with `response.text()`, `response.json()` or `arrayBuffer()`, so a compromised or misconfigured `baseUrl` (or a proxy in front of it) could make a single call buffer without limit. Reads now stop and cancel the download past 50 MiB (the same limit as the capture paths) and refuse an over-cap `Content-Length` before reading; an error response only reads the start of its body, so a failing call still throws an `HttpError` with its status. This covers the JSON reads and writes, client file downloads (which top out at 20 MB) and the `https` fallback used where there is no global `fetch`. Found in the v0.21.0 release red-team. ([#349](https://github.com/Coolhand-Labs/coolhand-node/issues/349), [#356](https://github.com/Coolhand-Labs/coolhand-node/pull/356))
+
+### ⚠️ Upgrade Notes
+- **A Coolhand API response larger than 50 MiB now throws.** No real Coolhand response comes near that size (JSON replies are far smaller and the largest file it serves is 20 MB), so this only affects a misbehaving `baseUrl`. The call rejects with an error saying the response body is larger than the limit instead of buffering it. In the same change, experiment events past 32 MiB of queued data are dropped like those past 10,000 events. ([#356](https://github.com/Coolhand-Labs/coolhand-node/pull/356))
+
+### 🧹 Internal
+- **Patched the development-only dependencies flagged by Dependabot** (`cross-spawn`, `glob`, `minimatch`, `brace-expansion`, and `fast-uri` in the Fastify example's lockfile) through `overrides` in `pnpm-workspace.yaml` and refreshed lockfiles. The package has no runtime dependencies, so the published code is unchanged. ([#360](https://github.com/Coolhand-Labs/coolhand-node/pull/360))
+
+### 🙏 Thanks
+- Welcome and thank you to @Boulea7, whose first contribution to coolhand-node, [#357](https://github.com/Coolhand-Labs/coolhand-node/pull/357), keeps captured request and response text on whole UTF-8 characters when the capture cap cuts a body.
+
 ## [0.21.0] - 2026-12-11
 
 ### ✨ New Features
