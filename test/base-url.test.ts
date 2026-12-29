@@ -120,6 +120,22 @@ describe('baseUrl configuration', () => {
       })).toThrow('Invalid baseUrl');
     });
 
+    it.each([
+      ['a / in the password', 'https://user:pa/ss@host.com', 'pa/ss'],
+      ['a ? in the password', 'https://user:abc?def@host.com', 'abc'],
+      ['a # in the password', 'https://user:abc#def@host.com', 'abc'],
+    ])('does not echo any part of a malformed password (%s) in the error', (_name, baseUrl, secret) => {
+      let message = '';
+      try {
+        new Coolhand({ apiKey: 'test-key', silent: true, baseUrl });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toContain('Invalid baseUrl');
+      expect(message).not.toContain(secret);
+      expect(message).not.toContain('user:');
+    });
+
     it('rejects ftp:// (valid URL, wrong scheme)', () => {
       expect(() => new Coolhand({
         apiKey: 'test-key',

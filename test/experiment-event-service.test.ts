@@ -239,6 +239,23 @@ describe('ExperimentEventService', () => {
       expect(warn.mock.calls[0][0]).toContain('dropped a experiment.exposure event');
     });
 
+    it('does not keep counting the bytes of an event that fails after serializing', async () => {
+      const fetchMock = acceptAll();
+      const service = newService();
+      // Serializes fine, but its key cannot be turned into a string for the drop/retry log label.
+      const unlabelable: any = { ...exposure('bad'), experiment_key: Object.create(null) };
+      const fits = Math.floor(MAX_QUEUED_BYTES / (120 * 1024 + 300));
+
+      for (let i = 0; i < fits + 50; i += 1) {
+        expect(() => service.expose({ ...unlabelable, call_id: `bad-${i}-${'x'.repeat(120 * 1024)}` })).not.toThrow();
+      }
+      service.expose(exposure('ok'));
+      await service.flush();
+
+      expect(sentEvents(fetchMock).map((e) => e.call_id)).toEqual(['ok']);
+      expect(warn.mock.calls.some(([message]) => String(message).includes('queue is full'))).toBe(false);
+    });
+
     it(`drops new events once ${MAX_QUEUED_EVENTS} are queued, warning once until the queue drains`, async () => {
       const fetchMock = acceptAll();
       const service = newService();

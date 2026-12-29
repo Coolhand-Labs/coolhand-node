@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.21.1] - 2026-12-29
 
 ### ✨ New Features
 - **Feedback responses are typed with an optional `reference_number`.** `LLMRequestLogFeedbackResponse` (and so `LLMRequestLogFeedbackDetail`) and `LLMRequestLogFeedbackSummary` gain `reference_number?: string`, a short reference to quote when following up on a report. It is typed only: the SDK already returns the parsed response body unchanged, and the REST API does not return a reference yet (tracked in Coolhand-Labs/coolhand#2713), so treat it as `undefined` for now. The field name is a proposal until that server change lands. ([#358](https://github.com/Coolhand-Labs/coolhand-node/issues/358), [#359](https://github.com/Coolhand-Labs/coolhand-node/pull/359))
@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🔒 Security
 - **The experiment event queue and every Coolhand API read are now bounded by bytes, not only by count.** The queue held at most 10,000 events, but each event may be up to 128 KB, so a backlog (Coolhand slow or unreachable) could hold about 1.3 GB of serialized JSON; it now also stops at 32 MiB of serialized events, dropping new ones with the existing once-per-backlog "queue is full" warning until it drains. Separately, every Coolhand read took the whole response with `response.text()`, `response.json()` or `arrayBuffer()`, so a compromised or misconfigured `baseUrl` (or a proxy in front of it) could make a single call buffer without limit. Reads now stop and cancel the download past 50 MiB (the same limit as the capture paths) and refuse an over-cap `Content-Length` before reading; an error response only reads the start of its body, so a failing call still throws an `HttpError` with its status. This covers the JSON reads and writes, client file downloads (which top out at 20 MB) and the `https` fallback used where there is no global `fetch`. Found in the v0.21.0 release red-team. ([#349](https://github.com/Coolhand-Labs/coolhand-node/issues/349), [#356](https://github.com/Coolhand-Labs/coolhand-node/pull/356))
+
+- **An experiment event that fails after serializing no longer leaves the queue's byte budget permanently charged.** An event whose key could not be turned into a string for its log label (an object with a throwing `toString`, passed by an untyped caller) was dropped with a warning but its bytes stayed counted, so enough of them made the queue report "full" for good and drop every later event. The label is now built before the bytes are counted. Found in the release red-team.
+- **The "Invalid baseUrl" error no longer echoes part of a malformed password.** A `baseUrl` with unescaped `/`, `?` or `#` in its password (`https://user:pa/ss@host`) was only partly masked in the error message and logs, leaving the start of the password visible. Everything up to the last `@` is now masked, then the query and fragment are dropped. Found in the release red-team.
 
 ### ⚠️ Upgrade Notes
 - **A Coolhand API response larger than 50 MiB now throws.** No real Coolhand response comes near that size (JSON replies are far smaller and the largest file it serves is 20 MB), so this only affects a misbehaving `baseUrl`. The call rejects with an error saying the response body is larger than the limit instead of buffering it. In the same change, experiment events past 32 MiB of queued data are dropped like those past 10,000 events. ([#356](https://github.com/Coolhand-Labs/coolhand-node/pull/356))

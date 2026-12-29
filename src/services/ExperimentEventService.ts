@@ -129,8 +129,11 @@ export class ExperimentEventService extends BaseService {
         this.warnFull(`${MAX_QUEUED_BYTES} bytes`);
         return;
       }
+      // Built before the byte count moves: a label that throws (a key whose `toString` throws) must
+      // not leave `queuedBytes` counting an event that never reached the queue.
+      const label = labelFor(type, event as Record<string, unknown>);
       this.queuedBytes += bytes;
-      this.queue.push({ json, bytes, capped: type !== 'experiment.exposure', label: labelFor(type, event as Record<string, unknown>) });
+      this.queue.push({ json, bytes, capped: type !== 'experiment.exposure', label });
       this.scheduleDrain();
     } catch (error) {
       this.warn(`dropped a ${type} event: ${this.describeError(error)}`);
