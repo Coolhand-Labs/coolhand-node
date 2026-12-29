@@ -11,6 +11,21 @@ describe('decompressBuffer', () => {
     expect(await decompressBuffer(raw, 'identity', undefined, false, true)).toBe('ok');
   });
 
+  it('drops an unfinished character from the output inflated from a truncated stream', async () => {
+    // Stored (level 0) blocks keep the inflated bytes aligned with the input, so some cut lands mid-character.
+    const text = '界'.repeat(200);
+    const gz = zlib.gzipSync(Buffer.from(text), { level: 0 });
+    let midCharCuts = 0;
+    for (let cut = 20; cut < gz.length - 8; cut++) {
+      const prefix = gz.subarray(0, cut);
+      const kept = await decompressBuffer(prefix, 'gzip', undefined, true, true);
+      expect(kept).not.toContain('\uFFFD');
+      expect(text.startsWith(kept)).toBe(true);
+      if ((await decompressBuffer(prefix, 'gzip', undefined, true)).includes('\uFFFD')) { midCharCuts++; }
+    }
+    expect(midCharCuts).toBeGreaterThan(0);
+  });
+
   it('returns plain text as-is when no encoding is given', async () => {
     const result = await decompressBuffer(Buffer.from(payload), undefined);
     expect(result).toBe(payload);

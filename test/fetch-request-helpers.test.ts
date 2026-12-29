@@ -100,6 +100,14 @@ describe('getFetchRequestBody', () => {
     expect(await getFetchRequestBody('https://api.test.com', { body: view })).toBe('{"a":1}');
   });
 
+  it('cuts an over-cap binary body between characters (#234)', async () => {
+    const body = Buffer.alloc(MAX_DECOMPRESSED_BYTES + 2, 'a');
+    Buffer.from('界').copy(body, MAX_DECOMPRESSED_BYTES - 1); // the 3-byte character straddles the cap
+    const text = await getFetchRequestBody('https://api.test.com', { body });
+    expect(text).toHaveLength(MAX_DECOMPRESSED_BYTES - 1);
+    expect(text).not.toContain('\uFFFD');
+  });
+
   it('decodes an ArrayBuffer and URLSearchParams body (#250)', async () => {
     const ab = new TextEncoder().encode('hello').buffer as ArrayBuffer;
     expect(await getFetchRequestBody('https://api.test.com', { body: ab })).toBe('hello');
