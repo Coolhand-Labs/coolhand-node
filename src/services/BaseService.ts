@@ -82,13 +82,13 @@ function timeoutSignal(ms: number): AbortSignal | undefined {
 
 // Error messages quote the configured baseUrl, which may carry credentials — as `user:pass@`
 // userinfo (with or without a scheme, or leading whitespace) or in a query string/fragment
-// (`?apikey=...`). Never echo those back into logs/exceptions: drop the query/fragment and mask
-// everything up to the last `@` of the authority.
+// (`?apikey=...`). Never echo those back into logs/exceptions: mask everything up to the last `@`
+// (a malformed password may itself contain `/`, `?` or `#`, which would otherwise end the
+// authority early and leave part of it showing), then drop the query/fragment.
 function redactForMessage(raw: unknown): string {
-  const text = String(raw);
+  const text = String(raw).replace(/^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)\S*@/i, '$1***@');
   const cut = text.search(/[?#]/);
-  const withoutQuery = cut === -1 ? text : `${text.slice(0, cut)}…`;
-  return withoutQuery.replace(/^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)[^/\s]*@/i, '$1***@');
+  return cut === -1 ? text : `${text.slice(0, cut)}…`;
 }
 
 function validateBaseUrl(raw: string): void {

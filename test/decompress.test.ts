@@ -121,4 +121,57 @@ describe('decompressBuffer', () => {
       expect(await decompressBuffer(zlib.gzipSync(Buffer.from(sse)), 'gzip', undefined, true)).toBe(sse);
     });
   });
+
+  describe('undecodable bodies fall back to the raw text, cut between characters when the cap truncated them', () => {
+    // 'ok' plus the first byte of a 3-byte character: not valid gzip/deflate/brotli, and ends mid-character.
+    const garbage = Buffer.from('ok界').subarray(0, 3);
+
+    it.each([
+      ['gzip', "Decompression failed for encoding 'gzip'"],
+      ['deflate', "Decompression failed for encoding 'deflate'"],
+      ['br', "Decompression failed for encoding 'br'"],
+    ])('%s: warns and returns the raw text, keeping the partial character unless truncated', async (encoding, warning) => {
+      const onWarn = jest.fn();
+
+      expect(await decompressBuffer(garbage, encoding, onWarn)).toBe('ok\uFFFD');
+      expect(onWarn).toHaveBeenCalledWith(expect.stringContaining(warning));
+
+      onWarn.mockClear();
+      expect(await decompressBuffer(garbage, encoding, onWarn, false, true)).toBe('ok');
+      expect(onWarn).toHaveBeenCalledWith(expect.stringContaining(warning));
+    });
+
+    it('a complete character is kept when the buffer was truncated exactly on a boundary', async () => {
+      const cleanCut = Buffer.from('ok界');
+      expect(await decompressBuffer(cleanCut, 'br', undefined, false, true)).toBe('ok界');
+    });
+  });
+
+  it('degrades to an empty string, without throwing, when the decompressed output cannot be turned into a string', async () => {
+    const tooLarge = { toString: () => { throw new RangeError('Cannot create a string longer than 0x1fffffe8 characters'); } };
+    const onWarn = jest.fn();
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('zlib', () => ({
+        constants: {},
+        gunzip: (_buf: unknown, _opts: unknown, cb: (err: Error | null, result: unknown) => void) => cb(null, tooLarge),
+      }));
+      const { decompressBuffer: withFakeZlib } = await import('../src/utils/decompress');
+
+      await expect(withFakeZlib(Buffer.from('ignored'), 'gzip', onWarn)).resolves.toBe('');
+    });
+    jest.dontMock('zlib');
+    expect(onWarn).toHaveBeenCalledWith(expect.stringContaining('too large to convert to a string'));
+  });
+
+  it('returns the raw text, cut between characters when truncated, where zlib cannot be loaded (Edge runtimes)', async () => {
+    const raw = Buffer.from('ok界').subarray(0, 3);
+    await jest.isolateModulesAsync(async () => {
+      jest.doMock('zlib', () => { throw new Error('zlib is not available'); });
+      const { decompressBuffer: withoutZlib } = await import('../src/utils/decompress');
+
+      expect(await withoutZlib(raw, 'gzip')).toBe('ok\uFFFD');
+      expect(await withoutZlib(raw, 'gzip', undefined, false, true)).toBe('ok');
+    });
+    jest.dontMock('zlib');
+  });
 });
