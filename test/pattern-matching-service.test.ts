@@ -492,6 +492,15 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeHeaders([1, 2, 'Authorization', 'Bearer x'])).toEqual({ authorization: '[REDACTED]' });
     });
 
+    it('strips a password holding an unescaped slash from an unparseable authority URL', () => {
+      expect(service.sanitizeURL('https://svc:p/ass@internal.example.com/v1/chat?x=1')).toBe('https://internal.example.com/v1/chat?x=1');
+    });
+
+    it('leaves host-less sip/xmpp address URLs alone', () => {
+      expect(service.sanitizeURL('sip:alice@example.com')).toBe('sip:alice@example.com');
+      expect(service.sanitizeURL('xmpp:user@host.example')).toBe('xmpp:user@host.example');
+    });
+
     it('does not mistake a scheme-less host:port followed by a query containing @ for userinfo', () => {
       expect(service.sanitizeURL('localhost:8080?email=a@b.com')).toBe('localhost:8080?email=a@b.com');
       expect(service.sanitizeURL('user:pass@host/v1')).toBe('host/v1');

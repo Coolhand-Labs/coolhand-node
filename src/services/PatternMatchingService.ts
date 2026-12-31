@@ -552,16 +552,24 @@ export class PatternMatchingService {
   // `user:pass@`) userinfo, then redacts the query string by name.
   private static redactUnparsableURL(url: string): string {
     // Opaque schemes carry no authority, so an `@` there is part of the address, not userinfo.
-    if (/^(?:mailto|data|tel|urn|about|javascript|blob):/i.test(url)) {
+    if (/^(?:mailto|data|tel|urn|about|javascript|blob|sips?|xmpp|sms|geo|magnet|im):/i.test(url)) {
       return PatternMatchingService.redactUnparsableURLQuery(url);
     }
     // The authority runs to the first `/`, and the userinfo to the last `@` in it, so a password
     // holding an unescaped `?` or `#` (which is why such a URL fails to parse) is still stripped.
     // A scheme-less `host?next=a:b@c.com` has its `:` after the query starts, so it is not userinfo,
     // and `host:8080?email=a@b.com` has a bare port (digits then `?`/`#`/end) after its `:`, so neither is.
-    const withoutUserinfo = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')
-      ? url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1')
-      : url.replace(/^[^/?#:]*:(?!\d+(?:[?#]|$))[^/]*@/, '');
+    let withoutUserinfo: string;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')) {
+      withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1');
+      if (withoutUserinfo === url) {
+        // A `user:pa/ss@host` password holding an unescaped `/` ends the authority early. Strip it too,
+        // rather than leave the credential in a URL that can't be parsed anyway.
+        withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#]*:[^?#]*@/i, '$1');
+      }
+    } else {
+      withoutUserinfo = url.replace(/^[^/?#:]*:(?!\d+(?:[?#]|$))[^/]*@/, '');
+    }
     return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }
 
