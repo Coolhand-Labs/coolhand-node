@@ -4,10 +4,11 @@ import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 
 /**
  * `IncomingMessage` fields forwarded to the tee (`req` and `aborted` are delegated separately in
- * {@link delegateIncomingMessageFields}, as they aren't plain reads of the same name). Each is delegated to the real response through a
- * getter rather than copied once, because several change over time (`complete` is `false` until
- * the body has fully arrived, `trailers`/`rawTrailers` are only populated at the end, and `req`/
- * `socket` can be (re)assigned after construction) and a snapshot taken at construction would go stale.
+ * {@link delegateIncomingMessageFields}, as they aren't plain reads of the same name). Each is
+ * delegated to the real response through a getter rather than copied once, because several change
+ * over time (`complete` is `false` until the body has fully arrived, `trailers`/`rawTrailers` are
+ * only populated at the end, and `req`/`socket` can be (re)assigned after construction) and a
+ * snapshot taken at construction would go stale.
  * `req` and `connection` are included because host libraries commonly read `res.req` (the
  * `ClientRequest` that produced the response) and `res.connection` / `res.socket`.
  */
@@ -53,7 +54,7 @@ function delegateIncomingMessageFields(res: IncomingMessage, target: ResponseTee
   defineDelegated(target, 'req', () => Reflect.get(res, 'req'));
   // `aborted` also reflects the 'aborted' event we forward, so it stays accurate even when the
   // real response's own flag lags the event.
-  defineDelegated(target, 'aborted', () => isAborted() || res.aborted);
+  defineDelegated(target, 'aborted', () => isAborted() || Boolean(res.aborted));
   // PassThrough has no setTimeout of its own (that's an IncomingMessage-specific method) —
   // shim it so host code calling `res.setTimeout(...)` still works. Wrapped rather than bound:
   // IncomingMessage#setTimeout returns `this` for chaining, and binding to `res` would leak the
