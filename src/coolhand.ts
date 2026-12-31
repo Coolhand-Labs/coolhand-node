@@ -188,14 +188,22 @@ export class Coolhand {
     if (typeof callData.url === 'string') {
       sanitized.url = patterns.sanitizeURL(callData.url);
     }
-    if (callData.headers && typeof callData.headers === 'object') {
-      sanitized.headers = patterns.sanitizeHeaders(callData.headers);
+    // A header value that is not an object (e.g. a raw header string from an untyped caller) can't be
+    // redacted by name, so it is dropped rather than sent as is.
+    if (callData.headers !== undefined && callData.headers !== null) {
+      sanitized.headers = typeof callData.headers === 'object' ? patterns.sanitizeHeaders(callData.headers) : {};
     }
-    if (callData.response_headers && typeof callData.response_headers === 'object') {
-      sanitized.response_headers = patterns.sanitizeHeaders(callData.response_headers);
+    if (callData.response_headers !== undefined && callData.response_headers !== null) {
+      sanitized.response_headers = typeof callData.response_headers === 'object'
+        ? patterns.sanitizeHeaders(callData.response_headers)
+        : null;
     }
-    sanitized.request_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.request_body));
-    sanitized.response_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.response_body));
+    if (callData.request_body !== undefined) {
+      sanitized.request_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.request_body));
+    }
+    if (callData.response_body !== undefined) {
+      sanitized.response_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.response_body));
+    }
     return sanitized;
   }
 
@@ -205,10 +213,10 @@ export class Coolhand {
    * reference or a `BigInt` — as the send itself would — so the caller fails closed, and a shared or
    * circular object graph can't make the depth-limited redaction walk expand exponentially.
    */
-  private static toPlainJson(body: unknown): any {
-    if (body === null || typeof body !== 'object') { return body; }
+  private static toPlainJson(body: unknown): Record<string, unknown> | string | null {
+    if (body === null || typeof body !== 'object') { return body as string | null; }
     const json = JSON.stringify(body);
-    return json === undefined ? undefined : JSON.parse(json);
+    return json === undefined ? null : JSON.parse(json);
   }
 
   /**

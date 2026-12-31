@@ -514,6 +514,9 @@ export class PatternMatchingService {
   public sanitizeURL(url: string): string {
     try {
       const urlObj = new URL(url);
+      // A scheme-less `user:pass@host/v1` parses as an opaque `user:` URL with no host (and
+      // `file:` URLs have none either); the lexical path below handles those.
+      if (!urlObj.host) { return PatternMatchingService.redactUnparsableURL(url); }
       let redacted = false;
       // `https://user:pass@host/...` — userinfo is a credential too.
       if (urlObj.username || urlObj.password) {
@@ -541,8 +544,17 @@ export class PatternMatchingService {
       }
       return redacted ? urlObj.toString() : url;
     } catch {
-      return PatternMatchingService.redactUnparsableURLQuery(url);
+      return PatternMatchingService.redactUnparsableURL(url);
     }
+  }
+
+  // Lexical counterpart for what `new URL()` can't parse: strips `//user:pass@` (or scheme-less
+  // `user:pass@`) userinfo, then redacts the query string by name.
+  private static redactUnparsableURL(url: string): string {
+    const withoutUserinfo = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')
+      ? url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@/i, '$1')
+      : url.replace(/^[^/?#:@]+:[^/?#]*@/, '');
+    return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }
 
   // `new URL()` rejects relative or scheme-less URLs (`/v1/chat?key=...`, `api.example.com/v1?key=...`),

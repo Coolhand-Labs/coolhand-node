@@ -847,6 +847,35 @@ describe('Coolhand Node Monitor', () => {
       expect(JSON.stringify(capture.body)).not.toContain('sk-rel-secret');
     });
 
+    it('removes userinfo from protocol-relative and scheme-less URLs', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      for (const url of ['//user:sk-ui-secret@api.example.com/v1', 'user:sk-ui-secret@api.example.com/v1?model=gpt-4']) {
+        await monitor.logRequest({ ...buildRawRequest(), url } as any);
+        expect(JSON.stringify(capture.body)).not.toContain('sk-ui-secret');
+        expect(capture.body.llm_request_log.raw_request.url).toContain('api.example.com/v1');
+      }
+    });
+
+    it('drops a non-object headers value instead of sending it unredacted', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({
+        ...buildRawRequest(),
+        headers: 'Authorization: Bearer sk-raw-header',
+        response_headers: 'Set-Cookie: sk-raw-cookie'
+      } as any);
+
+      const sent = capture.body.llm_request_log.raw_request;
+      expect(sent.headers).toEqual({});
+      expect(sent.response_headers).toBeNull();
+      expect(JSON.stringify(capture.body)).not.toContain('sk-raw');
+    });
+
     it('keeps a Date in a submitted body as its ISO string', async () => {
       const capture: { body?: any } = {};
       mockFetch(capture, { id: 1 });

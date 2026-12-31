@@ -53,7 +53,7 @@ console.log(result?.id); // Coolhand log ID assigned by the API
 - **URL** (`url`): sensitive query parameters (`key`, `api_key`, `token`, `signature`, ...) become `[REDACTED]` and any `user:password@` userinfo is removed. URLs with no secret in them, such as `claudecode://session/...`, pass through unchanged; relative URLs have their query string redacted the same way.
 - **Bodies** (`request_body` and `response_body`): credential fields such as `api_key`, `password`, `client_secret` and MCP `authorization_token` are redacted, as are credential-bearing form-encoded and multipart fields in string bodies. If a body cannot be sanitized it is dropped (`null`) rather than sent as is.
 
-Everything else (`id`, `timestamp`, `method`, `status_code`, `protocol`, `duration_ms`, message content, ...) is sent as you provided it. Your `rawRequest` object is never modified; redaction is applied to a copy. Redaction is key-name based, so a secret embedded in free-form message text is not detected.
+Everything else (`id`, `timestamp`, `method`, `status_code`, `protocol`, `duration_ms`, message content, ...) is sent as you provided it, as are any extra properties on `rawRequest` and `options.metadata`, so keep credentials out of those. A `headers` or `response_headers` value that is not an object is dropped. Your `rawRequest` object is never modified; redaction is applied to a copy. Redaction is key-name based, so a secret embedded in free-form message text is not detected.
 
 ## Return value
 
