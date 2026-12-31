@@ -62,7 +62,12 @@ export class FeedbackService extends BaseService {
       return result;
     } catch (error) {
       if (!this.silent) {
-        console.error(`❌ Failed to create feedback:`, this.describeError(error));
+        try {
+          console.error(`❌ Failed to create feedback:`, this.describeError(error));
+        } catch {
+          // describeError's String(error) throws for e.g. a null-prototype object; the never-rejects contract wins.
+          console.error(`❌ Failed to create feedback`);
+        }
       }
       return null;
     }

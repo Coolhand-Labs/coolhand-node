@@ -622,6 +622,18 @@ describe('FeedbackService', () => {
 
         await expect(service.createFeedback(hostile as any)).resolves.toBeNull();
       });
+
+      it('resolves to null when the thrown value cannot be stringified', async () => {
+        (global as any).fetch = createMockFetch(respond);
+        const service = new FeedbackService({ apiKey: 'test-api-key', silent });
+        const hostile = {
+          get llm_request_log_id(): string {
+            throw Object.create(null);
+          }
+        };
+
+        await expect(service.createFeedback(hostile as any)).resolves.toBeNull();
+      });
     });
 
     it('still truncates a long string explanation in verbose mode', async () => {
