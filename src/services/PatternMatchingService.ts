@@ -551,9 +551,15 @@ export class PatternMatchingService {
   // Lexical counterpart for what `new URL()` can't parse: strips `//user:pass@` (or scheme-less
   // `user:pass@`) userinfo, then redacts the query string by name.
   private static redactUnparsableURL(url: string): string {
+    // Opaque schemes carry no authority, so an `@` there is part of the address, not userinfo.
+    if (/^(?:mailto|data|tel|urn|about|javascript|blob):/i.test(url)) {
+      return PatternMatchingService.redactUnparsableURLQuery(url);
+    }
+    // The authority runs to the first `/`, and the userinfo to the last `@` in it, so a password
+    // holding an unescaped `?` or `#` (which is why such a URL fails to parse) is still stripped.
     const withoutUserinfo = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')
-      ? url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@/i, '$1')
-      : url.replace(/^[^/?#:@]+:[^/?#]*@/, '');
+      ? url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1')
+      : url.replace(/^[^/]*?:[^/]*@/, '');
     return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }
 

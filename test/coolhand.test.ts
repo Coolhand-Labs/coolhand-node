@@ -876,6 +876,36 @@ describe('Coolhand Node Monitor', () => {
       expect(JSON.stringify(capture.body)).not.toContain('sk-raw');
     });
 
+    it('strips userinfo from unparsable and opaque-scheme URLs without corrupting them', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const send = async (url: string) => {
+        await monitor.logRequest({ ...buildRawRequest(), url } as any);
+        return capture.body.llm_request_log.raw_request.url;
+      };
+
+      expect(await send('https://svc:pa?ss@api.example.com/v1')).toBe('https://api.example.com/v1');
+      expect(await send('user:pa#ss@api.example.com/v1')).toBe('api.example.com/v1');
+      expect(await send('mailto:alice@example.com?subject=x')).toBe('mailto:alice@example.com?subject=x');
+    });
+
+    it('redacts a fetch Headers instance rather than dropping it', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({
+        ...buildRawRequest(),
+        response_headers: new Headers({ authorization: 'Bearer sk-hdrs', 'content-type': 'application/json' })
+      } as any);
+
+      expect(capture.body.llm_request_log.raw_request.response_headers).toEqual({
+        authorization: '[REDACTED]',
+        'content-type': 'application/json'
+      });
+    });
+
     it('keeps a Date in a submitted body as its ISO string', async () => {
       const capture: { body?: any } = {};
       mockFetch(capture, { id: 1 });

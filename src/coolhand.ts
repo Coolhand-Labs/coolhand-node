@@ -191,11 +191,13 @@ export class Coolhand {
     // A header value that is not an object (e.g. a raw header string from an untyped caller) can't be
     // redacted by name, so it is dropped rather than sent as is.
     if (callData.headers !== undefined && callData.headers !== null) {
-      sanitized.headers = typeof callData.headers === 'object' ? patterns.sanitizeHeaders(callData.headers) : {};
+      sanitized.headers = typeof callData.headers === 'object'
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.headers))
+        : {};
     }
     if (callData.response_headers !== undefined && callData.response_headers !== null) {
       sanitized.response_headers = typeof callData.response_headers === 'object'
-        ? patterns.sanitizeHeaders(callData.response_headers)
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.response_headers))
         : null;
     }
     if (callData.request_body !== undefined) {
@@ -205,6 +207,13 @@ export class Coolhand {
       sanitized.response_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.response_body));
     }
     return sanitized;
+  }
+
+  // A fetch `Headers` (or `Map`) holds its entries internally, where `Object.entries` can't see them.
+  private static plainHeaders(headers: object): object {
+    return typeof Headers !== 'undefined' && headers instanceof Headers || headers instanceof Map
+      ? Object.fromEntries(headers.entries())
+      : headers;
   }
 
   /**
