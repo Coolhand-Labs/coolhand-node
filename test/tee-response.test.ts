@@ -105,6 +105,20 @@ describe('createResponseTee', () => {
     });
   });
 
+  it('reports aborted when either the real response flag or the forwarded event says so', () => {
+    const res = makeRes();
+    const hostStream = createResponseTee(res, PassThrough);
+    expect(hostStream.aborted).toBe(false);
+
+    res.aborted = true;
+    expect(hostStream.aborted).toBe(true);
+
+    const other = makeRes();
+    const otherTee = createResponseTee(other, PassThrough);
+    other.emit('aborted');
+    expect(otherTee.aborted).toBe(true);
+  });
+
   it('shims setTimeout to delegate to the real response and return the tee, not the raw res', () => {
     const res = makeRes();
     const hostStream = createResponseTee(res, PassThrough);

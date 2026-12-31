@@ -3,7 +3,8 @@ import type { PassThrough } from 'stream';
 import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 
 /**
- * `IncomingMessage` fields forwarded to the tee. Each is delegated to the real response through a
+ * `IncomingMessage` fields forwarded to the tee (`req` and `aborted` are delegated separately in
+ * {@link delegateIncomingMessageFields}, as they aren't plain reads of the same name). Each is delegated to the real response through a
  * getter rather than copied once, because several change over time (`complete` is `false` until
  * the body has fully arrived, `trailers`/`rawTrailers` are only populated at the end, and `req`/
  * `socket` can be (re)assigned after construction) and a snapshot taken at construction would go stale.
@@ -43,7 +44,7 @@ function defineDelegated(target: object, name: string, source: () => unknown): v
   });
 }
 
-function copyIncomingMessageMetadata(res: IncomingMessage, target: ResponseTee, isAborted: () => boolean): void {
+function delegateIncomingMessageFields(res: IncomingMessage, target: ResponseTee, isAborted: () => boolean): void {
   for (const field of DELEGATED_FIELDS) {
     defineDelegated(target, field, () => res[field]);
   }
@@ -115,7 +116,7 @@ export function createResponseTee(
   hostStream.on('error', () => { /* see comment above */ });
 
   let aborted = false;
-  copyIncomingMessageMetadata(res, hostStream, () => aborted);
+  delegateIncomingMessageFields(res, hostStream, () => aborted);
 
   res.on('data', (chunk: any) => {
     // The host may have destroyed its stream (e.g. to abandon a download early) since the last
