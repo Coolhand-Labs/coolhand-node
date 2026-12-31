@@ -59,10 +59,11 @@ export class WorkloadService extends BaseService {
   }
 
   /**
-   * Get one workload by its hashid (`GET /api/v2/workloads/:id`). Archived and system workloads are
+   * Get one workload by its hashid or slug (`GET /api/v2/workloads/:id`); the id is passed through
+   * as the path segment. Archived and system workloads are
    * returned too; the response has no `metrics` or `templates` (those are list-only).
    *
-   * @param id The workload hashid, i.e. the `id` field from {@link searchWorkloads}.
+   * @param id The workload hashid (the `id` field from {@link searchWorkloads}) or its slug.
    * @throws Error if `id` is blank/whitespace-only or a bare dot-segment (`.`/`..`), either of which
    *   would otherwise resolve to the list route. Error on network failure or a non-JSON body. A
    *   non-2xx response throws an {@link HttpError} whose `status` holds the HTTP status code: `401`

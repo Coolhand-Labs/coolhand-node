@@ -23,6 +23,8 @@ function captureUrl(): { url: () => URL } {
 function buildWorkload(overrides: Partial<WorkloadSummary> = {}): WorkloadSummary {
   return {
     id: 'j35494sql6yd',
+    slug: 'Agent-Engineering',
+    url: 'https://coolhandlabs.com/c/acme/workloads/Agent-Engineering',
     name: 'Agent Engineering',
     description: null,
     external_key: null,
@@ -173,6 +175,21 @@ describe('WorkloadService', () => {
       });
     });
 
+    it('exposes slug and url on each row, and tolerates a null slug or a server that omits both', async () => {
+      const legacy = buildWorkload({ id: 'old' });
+      delete legacy.slug;
+      delete legacy.url;
+      (global as any).fetch = mockGetFetch([buildWorkload(), buildWorkload({ id: 'unfilled', slug: null }), legacy]);
+
+      const { workloads } = await newService().searchWorkloads();
+
+      expect(workloads[0].slug).toBe('Agent-Engineering');
+      expect(workloads[0].url).toBe('https://coolhandlabs.com/c/acme/workloads/Agent-Engineering');
+      expect(workloads[1].slug).toBeNull();
+      expect(workloads[2].slug).toBeUndefined();
+      expect(workloads[2].url).toBeUndefined();
+    });
+
     it('passes the metrics object through untouched, including null days_back and the new counters', async () => {
       const metrics: LlmMetrics = {
         days_back: null,
@@ -253,6 +270,14 @@ describe('WorkloadService', () => {
       expect(capturedOptions.method).toBe('GET');
       expect(capturedOptions.headers['X-API-Key']).toBe('private-key-123');
       expect(result).toEqual(workload);
+    });
+
+    it('passes a slug through as the path segment without changing its case', async () => {
+      const seen = captureUrl();
+
+      await newService().getWorkload('agent-ENGINEERING');
+
+      expect(seen.url().pathname).toBe('/api/v2/workloads/agent-ENGINEERING');
     });
 
     it('percent-encodes the id as one path segment', async () => {
@@ -343,6 +368,32 @@ describe('WorkloadService', () => {
       await newService().upsert({ key: 'a b?c%d/é·' });
 
       expect(seen.call().url).toBe('https://coolhandlabs.com/api/v2/workloads/by_key/a%20b%3Fc%25d/%C3%A9%C2%B7');
+    });
+
+    it('returns slug and url from the upsert response, and tolerates a null slug', async () => {
+      const body = {
+        id: 'abc',
+        slug: 'Parser-call',
+        url: 'https://coolhandlabs.com/c/acme/workloads/Parser-call',
+        name: 'Parser#call'
+      };
+      captureRequest(201, body);
+      const created = await newService().upsert({ key: 'k' });
+      expect(created?.workload.slug).toBe('Parser-call');
+      expect(created?.workload.url).toBe(body.url);
+
+      captureRequest(200, { ...body, slug: null });
+      const updated = await newService().upsert({ key: 'k' });
+      expect(updated?.workload.slug).toBeNull();
+    });
+
+    it('never sends a slug as the key path segment or in the body', async () => {
+      const seen = captureRequest(200);
+
+      await newService().upsert({ key: 'Parser', slug: 'Parser-call' } as any);
+
+      expect(seen.call().url).toBe('https://coolhandlabs.com/api/v2/workloads/by_key/Parser');
+      expect(JSON.parse(seen.call().init.body)).toEqual({});
     });
 
     it('reports created=true on 201 and created=false on 200', async () => {

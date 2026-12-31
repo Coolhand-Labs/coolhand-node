@@ -413,7 +413,8 @@ export class Coolhand {
   }
 
   /**
-   * Get one workload by its hashid, the `id` from {@link searchWorkloads}. Archived and system
+   * Get one workload by its hashid (the `id` from {@link searchWorkloads}) or its slug, which changes
+   * on rename, so store the hashid. Archived and system
    * workloads are returned too. Requires the **private** API key. The result has no `metrics` or
    * `templates`; use {@link searchWorkloads} for those.
    *

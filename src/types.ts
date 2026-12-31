@@ -828,6 +828,13 @@ export type WorkloadMaturityOverride = Exclude<WorkloadMaturity, 'dormant'>;
 export interface WorkloadSummary {
   /** The workload hashid (a string, never the integer primary key) — key on this. */
   id: string;
+  /** Name-derived, unique per client, case-insensitive. `null` until the server-side backfill reaches the
+   *  row, and it changes when the workload is renamed, so store `id` as the stable handle. Optional
+   *  because a server that predates slugs omits it. */
+  slug?: string | null;
+  /** Canonical absolute dashboard URL, e.g. `https://coolhandlabs.com/c/<client>/workloads/Super-Agent`.
+   *  Optional because a server that predates slugs omits it. */
+  url?: string;
   name: string;
   description: string | null;
   /** The stable key from `upsertWorkload`; null for a workload that was never declared by key. */
@@ -1162,6 +1169,10 @@ export interface UpsertWorkloadParams {
 /** The record the upsert endpoints return. Open-ended on the wire, so extra fields are kept. */
 export interface UpsertedWorkload {
   id: string;
+  /** Same as {@link WorkloadSummary.slug}. */
+  slug?: string | null;
+  /** Same as {@link WorkloadSummary.url}. */
+  url?: string;
   name: string;
   [key: string]: unknown;
 }
