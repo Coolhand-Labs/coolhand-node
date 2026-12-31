@@ -50,11 +50,11 @@ A streamed response your code stops reading before it ends (a `break` out of `fo
 Capturing a body never costs your own request or response any data, and the memory it keeps is bounded twice:
 
 - **Per request: 50 MiB.** Each captured request body, response body and decompressed response is cut at 50 MiB (see the truncation notes above).
-- **Across the process: 256 MiB.** All captures in flight at once draw on one shared budget (`MAX_GLOBAL_CAPTURE_BYTES`), so a burst of large LLM responses cannot add up past it. A capture reserves bytes from the budget as it buffers them and returns them when the call is logged, abandoned, aborted or errors (and, as a backstop, when it is garbage-collected).
+- **Across the process: 256 MiB.** All captures in flight at once draw on one shared budget (`MAX_GLOBAL_CAPTURE_BYTES`), so a burst of large LLM responses cannot make the capture buffers add up past it (the uncounted items listed below, such as the text of a finished call while it is parsed and queued for logging, are outside this bound). A capture reserves bytes from the budget as it buffers them and returns them when the call is logged, abandoned, aborted or errors (and, as a backstop, when it is garbage-collected).
 
 When the shared budget runs out, a capture degrades exactly as if it had hit its 50 MiB cap: it keeps what it has already buffered, drops the rest, and the record is logged with the truncated body (a debug-mode line says the capture budget was the reason). It never waits for budget, and it never delays, truncates or fails your own request or response: your code always receives the full body. Once a capture has been cut it stays cut, even if other calls free budget meanwhile, so a logged body never has a gap in the middle.
 
-What the budget counts: the raw bytes each capture buffers (request bodies, `http`/`https` response bodies, and `fetch` response and `Request` bodies). It does not count the stream handed to your code (it carries your data, so it can never be shed; it has its own per-request cap), the transient decompressed text of a finished response, or a `fetch` body from a non-standard `Response`-like object without a readable stream. The limit is not configurable.
+What the budget counts: the raw bytes each capture buffers (request bodies, `http`/`https` response bodies, and `fetch` response and `Request` bodies). It does not count the stream handed to your code (it carries your data, so it can never be shed; it has its own per-request cap), the text of a finished call while it is decompressed, parsed, sanitized and queued for logging, or a `fetch` body from a non-standard `Response`-like object without a readable stream. The limit is not configurable.
 
 ### Request duration (`duration_ms`)
 

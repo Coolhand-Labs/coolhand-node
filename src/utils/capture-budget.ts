@@ -46,7 +46,7 @@ export class CaptureBudget {
    */
   lease(owner: object): CaptureLease {
     const lease = new CaptureLease(this);
-    leaseFinalizer?.register(owner, lease);
+    leaseFinalizer?.register(owner, lease, lease);
     return lease;
   }
 }
@@ -67,13 +67,18 @@ export class CaptureLease {
   release(): void {
     this.budget.release(this.reserved);
     this.reserved = 0;
+    // Nothing left to return on GC; don't keep a registry cell for the owner until then.
+    leaseFinalizer?.unregister(this);
   }
 }
 
 // Holds only the lease (never the owner), so it cannot keep a buffer alive. FinalizationRegistry is
 // ES2021 and this package targets ES2020, hence the structural type; absent on runtimes without it,
 // where explicit release() is the only path.
-interface LeaseFinalizer { register(owner: object, lease: CaptureLease): void }
+interface LeaseFinalizer {
+  register(owner: object, lease: CaptureLease, unregisterToken: CaptureLease): void;
+  unregister(unregisterToken: CaptureLease): boolean;
+}
 const FinalizationRegistryCtor = (globalThis as { FinalizationRegistry?: new (cleanup: (lease: CaptureLease) => void) => LeaseFinalizer })
   .FinalizationRegistry;
 const leaseFinalizer = FinalizationRegistryCtor ? new FinalizationRegistryCtor((lease) => lease.release()) : undefined;
@@ -82,11 +87,15 @@ const leaseFinalizer = FinalizationRegistryCtor ? new FinalizationRegistryCtor((
 // one process draw on a single pool rather than one each.
 const CAPTURE_BUDGET_KEY = '__coolhand_node_capture_budget_v1__';
 
+// Duck-typed: a copy of this module from the other build format has its own, distinct class.
+function isCaptureBudget(value: unknown): value is CaptureBudget {
+  return typeof value === 'object' && value !== null && typeof (value as { lease?: unknown }).lease === 'function';
+}
+
 function sharedBudget(): CaptureBudget {
   const g = globalThis as Record<string, unknown>;
-  const existing = g[CAPTURE_BUDGET_KEY] as CaptureBudget | undefined;
-  // Duck-typed: a copy of this module from the other build format has its own, distinct class.
-  if (typeof existing?.lease === 'function') { return existing; }
+  const existing = g[CAPTURE_BUDGET_KEY];
+  if (isCaptureBudget(existing)) { return existing; }
   const created = new CaptureBudget(MAX_GLOBAL_CAPTURE_BYTES);
   g[CAPTURE_BUDGET_KEY] = created;
   return created;
