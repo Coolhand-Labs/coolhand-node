@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### ✨ New Features
+- **Workloads expose `slug` and `url`, and `getWorkload(id)` accepts a slug.** `WorkloadSummary` and the record `upsertWorkload`/`upsertTemplate` return gain `slug` (the workload's name-derived slug, `null` until the server's backfill reaches it) and `url` (its dashboard link). `getWorkload(id)` takes the hashid **or** the slug, matched case-insensitively and passed through as the path segment, with nothing resolved client-side. Both fields are optional in the types, so a server that predates slugs still type-checks; a slug changes when the workload is renamed, so keep storing the hashid (or your `key`). `upsertWorkload` still takes the `key` only and never sends a slug. See `docs/workload-search.md` and `docs/declared-workloads.md`. ([#344](https://github.com/Coolhand-Labs/coolhand-node/issues/344), [#345](https://github.com/Coolhand-Labs/coolhand-node/pull/345))
+
+### 🐛 Bug Fixes
+- **`createFeedback` keeps a `collector` you set on the feedback.** It used to replace any caller-supplied `collector` with `coolhand-node-<version>-manual`, which stopped wildcard reports sent by `coolhand-cli` (collector `coolhand-cli-<version>/wildcard`) from getting a `reference_number`, since the server mints one only when the collector contains "wildcard". A non-blank string `collector` is now sent unchanged, and `collectionMethod` is then unused; an absent, empty, whitespace-only or non-string value still gets the SDK default. ([#362](https://github.com/Coolhand-Labs/coolhand-node/issues/362), [#363](https://github.com/Coolhand-Labs/coolhand-node/pull/363))
+
+### ⚠️ Upgrade Notes
+- **If you pass `collector` to `createFeedback`, it now reaches Coolhand as written.** Previously it was silently overwritten, so code that set one and relied on the SDK's `coolhand-node-<version>-manual` label should stop setting it. Nothing changes when you leave `collector` unset. ([#363](https://github.com/Coolhand-Labs/coolhand-node/pull/363))
+- **`slug` and `url` need the Coolhand backend that serves them** (Coolhand-Labs/coolhand#2631, #2632, #2636). Against an older backend they are absent, and `getWorkload` with a slug is a `404`. ([#345](https://github.com/Coolhand-Labs/coolhand-node/pull/345))
+
 ## [0.21.1] - 2026-12-29
 
 ### ✨ New Features
