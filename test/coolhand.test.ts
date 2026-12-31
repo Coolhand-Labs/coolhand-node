@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Coolhand, CoolhandOptions } from '../src/index';
 import { CoolhandCallData } from '../src/types';
 
@@ -922,6 +925,31 @@ describe('Coolhand Node Monitor', () => {
         authorization: '[REDACTED]',
         'content-type': 'application/json'
       });
+    });
+
+    it('applies a custom patternsFile\'s header redactions to manual submissions', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coolhand-patterns-'));
+      try {
+        const patternsFile = path.join(dir, 'patterns.json');
+        fs.writeFileSync(patternsFile, JSON.stringify({
+          patterns: [{ name: 'Corp', domains: ['api.corp.example'], headers: { 'x-corp-session': '[REDACTED]' } }]
+        }));
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true, patternsFile });
+
+        await monitor.logRequest({
+          ...buildRawRequest(),
+          url: 'https://api.corp.example/v1/chat',
+          headers: { 'x-corp-session': 'sk-corp-session', 'content-type': 'application/json' }
+        } as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(sent.headers['x-corp-session']).toBe('[REDACTED]');
+        expect(sent.headers['content-type']).toBe('application/json');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     it('keeps a Date in a submitted body as its ISO string', async () => {

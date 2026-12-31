@@ -185,6 +185,9 @@ export class Coolhand {
   private sanitizeCallData(callData: CoolhandCallData): CoolhandCallData {
     const patterns = this.patternMatchingService;
     const sanitized: CoolhandCallData = { ...callData };
+    // As the interceptors do, also apply the matched provider pattern's own header redactions (which
+    // a custom `patternsFile` can extend beyond the default credential-header rules).
+    const pattern = typeof callData.url === 'string' ? patterns.matchesAPIPatternFromURL(callData.url)?.pattern : undefined;
     if (typeof callData.url === 'string') {
       sanitized.url = patterns.sanitizeURL(callData.url);
     } else if (callData.url !== undefined && callData.url !== null) {
@@ -195,12 +198,12 @@ export class Coolhand {
     // redacted by name, so it is dropped rather than sent as is.
     if (callData.headers !== undefined && callData.headers !== null) {
       sanitized.headers = typeof callData.headers === 'object'
-        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.headers))
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.headers), pattern)
         : {};
     }
     if (callData.response_headers !== undefined && callData.response_headers !== null) {
       sanitized.response_headers = typeof callData.response_headers === 'object'
-        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.response_headers))
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.response_headers), pattern)
         : null;
     }
     if (callData.request_body !== undefined) {
