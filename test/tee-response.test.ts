@@ -1,5 +1,6 @@
 import { Readable, PassThrough } from 'stream';
 import { EventEmitter } from 'events';
+import http from 'http';
 import { createResponseTee } from '../src/utils/tee-response';
 
 function makeRes(): any {
@@ -33,6 +34,75 @@ describe('createResponseTee', () => {
     expect(hostStream.rawHeaders).toEqual(['Content-Type', 'application/json']);
     expect(hostStream.httpVersion).toBe('1.1');
     expect(hostStream.socket).toBe(res.socket);
+  });
+
+  it('forwards req, socket and connection from the real response', () => {
+    const res = makeRes();
+    res.req = { fakeRequest: true };
+    res.connection = res.socket;
+    const hostStream = createResponseTee(res, PassThrough);
+
+    expect(hostStream.req).toBe(res.req);
+    expect(hostStream.socket).toBe(res.socket);
+    expect(hostStream.connection).toBe(res.socket);
+  });
+
+  it('reads delegated fields live so state set after construction is visible', () => {
+    const res = makeRes();
+    const hostStream = createResponseTee(res, PassThrough);
+
+    expect(hostStream.req).toBeUndefined();
+    res.req = { late: true };
+    res.socket = { replaced: true };
+    res.complete = true;
+    res.trailers = { 'x-trailer': 'v' };
+    res.trailersDistinct = { 'x-trailer': ['v'] };
+    res.headersDistinct = { 'content-type': ['application/json'] };
+
+    expect(hostStream.req).toBe(res.req);
+    expect(hostStream.socket).toBe(res.socket);
+    expect(hostStream.complete).toBe(true);
+    expect(hostStream.trailers).toEqual({ 'x-trailer': 'v' });
+    expect(hostStream.trailersDistinct).toEqual({ 'x-trailer': ['v'] });
+    expect(hostStream.headersDistinct).toEqual({ 'content-type': ['application/json'] });
+  });
+
+  it('lets a host overwrite a delegated field like it could on a real IncomingMessage', () => {
+    const res = makeRes();
+    const hostStream = createResponseTee(res, PassThrough);
+
+    hostStream.statusCode = 418;
+    expect(hostStream.statusCode).toBe(418);
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('exposes res.req / res.socket / res.connection on a real intercepted-style http response', (done) => {
+    const server = http.createServer((_req, resp) => { resp.end('ok'); });
+    const finish = (err?: unknown): void => {
+      server.close(() => done(err));
+    };
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const clientReq = http.get({ host: '127.0.0.1', port, agent: false }, (res) => {
+        const tee = createResponseTee(res, PassThrough);
+        tee.resume();
+        tee.on('end', () => {
+          try {
+            expect(tee.req).toBe(clientReq);
+            expect(tee.socket).toBe(res.socket);
+            expect(tee.connection).toBe(res.socket);
+            expect(tee.socket).toBeDefined();
+            expect(tee.complete).toBe(true);
+            expect(tee.statusCode).toBe(200);
+            finish();
+          } catch (e) {
+            finish(e);
+          }
+        });
+      });
+      clientReq.on('error', finish);
+    });
   });
 
   it('shims setTimeout to delegate to the real response and return the tee, not the raw res', () => {
