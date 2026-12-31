@@ -496,6 +496,12 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeURL('https://svc:p/ass@internal.example.com/v1/chat?x=1')).toBe('https://internal.example.com/v1/chat?x=1');
     });
 
+    it('sanitizes an unparseable URL with a very long run of colons in linear time', () => {
+      const start = Date.now();
+      service.sanitizeURL(`https://h:${':'.repeat(200000)}`);
+      expect(Date.now() - start).toBeLessThan(1000);
+    });
+
     it('leaves host-less sip/xmpp address URLs alone', () => {
       expect(service.sanitizeURL('sip:alice@example.com')).toBe('sip:alice@example.com');
       expect(service.sanitizeURL('xmpp:user@host.example')).toBe('xmpp:user@host.example');

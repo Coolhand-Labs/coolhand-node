@@ -564,8 +564,9 @@ export class PatternMatchingService {
       withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1');
       if (withoutUserinfo === url) {
         // A `user:pa/ss@host` password holding an unescaped `/` ends the authority early. Strip it too,
-        // rather than leave the credential in a URL that can't be parsed anyway.
-        withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#]*:[^?#]*@/i, '$1');
+        // rather than leave the credential in a URL that can't be parsed anyway. (The user part excludes
+        // `:` so only the first colon is tried; otherwise a URL of many colons would backtrack quadratically.)
+        withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#:]*:[^?#]*@/i, '$1');
       }
     } else {
       withoutUserinfo = url.replace(/^[^/?#:]*:(?!\d+(?:[?#]|$))[^/]*@/, '');
