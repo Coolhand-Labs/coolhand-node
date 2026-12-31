@@ -187,6 +187,9 @@ export class Coolhand {
     const sanitized: CoolhandCallData = { ...callData };
     if (typeof callData.url === 'string') {
       sanitized.url = patterns.sanitizeURL(callData.url);
+    } else if (callData.url !== undefined && callData.url !== null) {
+      // An untyped caller may pass a `URL` object, which serializes to its full href (query secrets and all).
+      sanitized.url = patterns.sanitizeURL(String(callData.url));
     }
     // A header value that is not an object (e.g. a raw header string from an untyped caller) can't be
     // redacted by name, so it is dropped rather than sent as is.
@@ -223,7 +226,8 @@ export class Coolhand {
    * circular object graph can't make the depth-limited redaction walk expand exponentially.
    */
   private static toPlainJson(body: unknown): Record<string, unknown> | string | null {
-    if (body === null || typeof body !== 'object') { return body as string | null; }
+    if (body === null || typeof body === 'string') { return body; }
+    if (typeof body !== 'object') { return JSON.stringify(body) ?? null; }
     const json = JSON.stringify(body);
     return json === undefined ? null : JSON.parse(json);
   }

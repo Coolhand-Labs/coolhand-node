@@ -890,6 +890,24 @@ describe('Coolhand Node Monitor', () => {
       expect(await send('mailto:alice@example.com?subject=x')).toBe('mailto:alice@example.com?subject=x');
     });
 
+    it('does not mistake an at-sign in a scheme-less URL query for userinfo', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: 'api.example.com?email=a:b@c.com' } as any);
+      expect(capture.body.llm_request_log.raw_request.url).toBe('api.example.com?email=a:b@c.com');
+    });
+
+    it('redacts the query of a URL object passed as url', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: new URL('https://api.example.com/v1?key=sk-urlobj') } as any);
+      expect(JSON.stringify(capture.body)).not.toContain('sk-urlobj');
+    });
+
     it('redacts a fetch Headers instance rather than dropping it', async () => {
       const capture: { body?: any } = {};
       mockFetch(capture, { id: 1 });
