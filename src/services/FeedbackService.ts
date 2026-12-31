@@ -33,7 +33,8 @@ export class FeedbackService extends BaseService {
    * otherwise the SDK-derived collector is applied.
    *
    * Never rejects: a failed request, or input an untyped (JS) caller got wrong (a non-object
-   * `feedback`, a non-string `explanation`), resolves to `null` and, unless `silent`, is logged.
+   * `feedback`, a non-string `explanation`), resolves to `null`. Request failures are logged by
+   * `sendRequest` regardless of `silent`; input/payload-building failures are logged unless `silent`.
    */
   public async createFeedback(feedback: LLMRequestLogFeedback, collectionMethod?: CollectionMethod): Promise<LLMRequestLogFeedbackResponse | null> {
     try {
