@@ -545,10 +545,12 @@ export class RequestMonitoringService {
       return result;
     }).bind(this);
 
+    // A request that ends (error, abort, timeout) without any response never reaches finalize(), so drop its
+    // request body here; otherwise it would hold capture budget until garbage collection.
+    req.on('close', () => { if (!responseSeen) { requestBodyCapture.discard(); } });
+
     req.on('error', (err) => {
       this.log(`❌ Request error for call #${callData.id}:`, err.message);
-    // No response means no finalize() to flush the request body; drop it so it stops holding capture budget.
-    if (!responseSeen) { requestBodyCapture.discard(); }
       // Adding this listener must not change what the host observes: with no host 'error'
       // listener, Node would have thrown the error from emit(); ours would otherwise swallow it
       // and leave the host's promise hanging. If we are the only listener at emit time, surface

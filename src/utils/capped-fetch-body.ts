@@ -218,6 +218,7 @@ export function teeResponseForCapture(
     clearTimeout(idleTimer);
     pendingFinalizers.delete(finish);
     reader.releaseLock();
+    buffer.release();
     return { response, captured: readCappedResponseText(response.clone(), maxBytes, onTruncate), takeOutcome: () => COMPLETE_OUTCOME };
   }
 
