@@ -54,7 +54,7 @@ export class WorkloadService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<WorkloadSummary[]>(url.toString(), 'Workload');
+    const { body, headers } = await this.getJsonArrayWithHeaders<WorkloadSummary>(url.toString(), 'Workload');
     return { workloads: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

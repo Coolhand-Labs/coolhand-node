@@ -106,7 +106,7 @@ export class ExperimentService extends BaseService {
       page: params.page,
       per: params.per
     });
-    const { body, headers } = await this.getJsonWithHeaders<ExperimentSummary[]>(url.toString(), 'Experiment');
+    const { body, headers } = await this.getJsonArrayWithHeaders<ExperimentSummary>(url.toString(), 'Experiment');
     return { experiments: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

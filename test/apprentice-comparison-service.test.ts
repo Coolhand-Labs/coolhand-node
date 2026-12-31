@@ -210,6 +210,41 @@ describe('ApprenticeComparisonService', () => {
       await expect(newService().getApprenticeComparison()).rejects.toThrow('Apprentice comparison response was not valid JSON');
     });
 
+    describe('a malformed response body', () => {
+      it.each([
+        ['`examples` missing', { summary: buildSummary() }],
+        ['`examples` an object', { summary: buildSummary(), examples: { 0: buildExample() } }],
+        ['`examples` null', { summary: buildSummary(), examples: null }],
+        ['`examples` a string', { summary: buildSummary(), examples: 'none' }]
+      ])('throws a descriptive Error, not a TypeError, when %s', async (_label, body) => {
+        mockFetch(response(body));
+        const call = newService().getApprenticeComparison();
+        await expect(call).rejects.toThrow('Apprentice comparison response was malformed: `examples` was not an array');
+        await expect(call).rejects.not.toBeInstanceOf(TypeError);
+      });
+
+      it.each([
+        ['`summary` missing', { examples: [] }],
+        ['`summary` null', { summary: null, examples: [] }],
+        ['`summary` an array', { summary: [], examples: [] }],
+        ['`summary` a string', { summary: 'x', examples: [] }]
+      ])('throws a descriptive Error when %s', async (_label, body) => {
+        mockFetch(response(body));
+        await expect(newService().getApprenticeComparison()).rejects.toThrow(
+          'Apprentice comparison response was malformed: `summary` was not an object'
+        );
+      });
+
+      it.each([
+        ['an array', '[]'],
+        ['null', 'null'],
+        ['a number', '3']
+      ])('throws a descriptive Error when the body itself is %s', async (_label, text) => {
+        mockFetch(response(text));
+        await expect(newService().getApprenticeComparison()).rejects.toThrow(/^Apprentice comparison response was (malformed|not a JSON object)/);
+      });
+    });
+
     it('is a read, so a dry run still issues the request', async () => {
       const fetchMock = mockFetch(response({ summary: buildSummary(), examples: [] }));
 

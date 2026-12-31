@@ -53,7 +53,7 @@ export class OptimizationService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<Optimization[]>(url.toString(), 'Optimization');
+    const { body, headers } = await this.getJsonArrayWithHeaders<Optimization>(url.toString(), 'Optimization');
     return { optimizations: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

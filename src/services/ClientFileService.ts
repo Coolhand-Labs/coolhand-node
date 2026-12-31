@@ -109,7 +109,7 @@ export class ClientFileService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<CoolhandClientFileResponse[]>(url.toString(), 'Client file');
+    const { body, headers } = await this.getJsonArrayWithHeaders<CoolhandClientFileResponse>(url.toString(), 'Client file');
     return { files: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

@@ -45,7 +45,7 @@ export class StepTemplateService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<StepTemplate[]>(url.toString(), 'Step template');
+    const { body, headers } = await this.getJsonArrayWithHeaders<StepTemplate>(url.toString(), 'Step template');
     return { stepTemplates: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

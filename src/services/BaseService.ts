@@ -638,6 +638,28 @@ export abstract class BaseService {
   }
 
   /**
+   * Like {@link getJsonWithHeaders}, for list endpoints that render a bare JSON array on the wire
+   * (pagination rides in the headers). A reply that parses but is not an array — e.g. an error
+   * envelope object — would otherwise be handed to callers typed as `T[]` and then trip over
+   * `.length`/`.map` far from here.
+   *
+   * @throws Error on network failure, a non-JSON body, or a JSON body that is not an array
+   *   (`"<noun> response was not a JSON array"`). {@link HttpError} (with `.status`) on a non-2xx
+   *   response.
+   */
+  protected async getJsonArrayWithHeaders<T>(
+    url: string,
+    noun: string,
+    options: { timeoutMs?: number } = {}
+  ): Promise<{ body: T[]; headers: Headers }> {
+    const { body, headers } = await this.getJsonWithHeaders<unknown>(url, noun, options);
+    if (!Array.isArray(body)) {
+      throw new Error(`${noun} response was not a JSON array`);
+    }
+    return { body, headers };
+  }
+
+  /**
    * JSON-parse a response body that must be an object or array.
    *
    * @throws Error `"<noun> response was not valid JSON: ..."` or `"... was not a JSON object: ..."`.

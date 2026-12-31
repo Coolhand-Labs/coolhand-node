@@ -52,7 +52,7 @@ export class HelpCenterDocsService extends BaseService {
     }
     this.setQueryParams(url, { page: params.page, per_page: params.perPage });
 
-    const { body, headers } = await this.getJsonWithHeaders<HelpArticleSummary[]>(url.toString(), 'Help center');
+    const { body, headers } = await this.getJsonArrayWithHeaders<HelpArticleSummary>(url.toString(), 'Help center');
     return {
       articles: body,
       pagination: this.paginationFromHeaders(headers, body, { page: params.page, per: params.perPage })
@@ -79,6 +79,7 @@ export class HelpCenterDocsService extends BaseService {
    *   {@link HttpError} whose `status` holds the HTTP status code.
    */
   public async listHelpCategories(): Promise<HelpCategory[]> {
-    return this.getJson<HelpCategory[]>(`${this.apiEndpoint}/categories`, 'Help center');
+    const { body } = await this.getJsonArrayWithHeaders<HelpCategory>(`${this.apiEndpoint}/categories`, 'Help center');
+    return body;
   }
 }

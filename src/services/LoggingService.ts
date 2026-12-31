@@ -175,7 +175,7 @@ export class LoggingService extends BaseService {
       per: params.per,
       include_total: params.includeTotal
     });
-    const { body, headers } = await this.getJsonWithHeaders<LlmRequestLogSummary[]>(url.toString(), 'Log');
+    const { body, headers } = await this.getJsonArrayWithHeaders<LlmRequestLogSummary>(url.toString(), 'Log');
     return { logs: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 

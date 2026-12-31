@@ -8,6 +8,11 @@ interface ApprenticeComparisonBody {
   examples: ApprenticeComparisonExample[];
 }
 
+// Checks only that `summary` is an object; its fields are not validated individually.
+function isSummary(value: unknown): value is ApprenticeComparisonSummary {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * Access to `GET /api/v2/apprentice_comparisons` — how a Squishling apprentice (an LLM shadowing a
  * Ruby implementation, the champion, which still answers every call) compares with the champion,
@@ -46,7 +51,16 @@ export class ApprenticeComparisonService extends BaseService {
       page: params.page,
       per: params.per
     });
-    const { body, headers } = await this.getJsonWithHeaders<ApprenticeComparisonBody>(url.toString(), 'Apprentice comparison');
-    return { ...body, pagination: this.paginationFromHeaders(headers, body.examples, params) };
+    const { body, headers } = await this.getJsonWithHeaders<Partial<ApprenticeComparisonBody>>(url.toString(), 'Apprentice comparison');
+    // The body is typed from the wire contract, not checked by it: a reply with `examples` missing or
+    // not an array would otherwise throw a bare TypeError from `items.length` in the pagination fallback.
+    const { summary, examples } = body;
+    if (!Array.isArray(examples)) {
+      throw new Error('Apprentice comparison response was malformed: `examples` was not an array');
+    }
+    if (!isSummary(summary)) {
+      throw new Error('Apprentice comparison response was malformed: `summary` was not an object');
+    }
+    return { ...body, summary, examples, pagination: this.paginationFromHeaders(headers, examples, params) };
   }
 }
