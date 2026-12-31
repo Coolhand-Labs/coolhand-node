@@ -216,8 +216,8 @@ export class Coolhand {
 
   // A bare number or boolean carries no named credential field, so it is sent as given rather than
   // being turned into a string by the JSON round trip.
-  private sanitizeBodyValue(body: unknown): CoolhandCallData['request_body'] {
-    if (typeof body === 'number' || typeof body === 'boolean') { return body as never; }
+  private sanitizeBodyValue(body: unknown): unknown {
+    if (typeof body === 'number' || typeof body === 'boolean') { return body; }
     return this.patternMatchingService.sanitizeBody(Coolhand.toPlainJson(body));
   }
 
