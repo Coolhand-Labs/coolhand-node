@@ -5,8 +5,8 @@ import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 /**
  * `IncomingMessage` fields forwarded to the tee. Each is delegated to the real response through a
  * getter rather than copied once, because several change over time (`complete` is `false` until
- * the body has fully arrived, `trailers`/`rawTrailers` are only populated at the end, `socket` is
- * detached once the response is done) and a snapshot taken at construction would go stale.
+ * the body has fully arrived, `trailers`/`rawTrailers` are only populated at the end, and `req`/
+ * `socket` can be (re)assigned after construction) and a snapshot taken at construction would go stale.
  * `req` and `connection` are included because host libraries commonly read `res.req` (the
  * `ClientRequest` that produced the response) and `res.connection` / `res.socket`.
  */
@@ -88,7 +88,8 @@ function hostIsReading(hostStream: ResponseTee): boolean {
  * one that nobody will ever read is wasted work at best.
  *
  * `instanceof http.IncomingMessage` is `false` for the returned tee — it's a real `PassThrough`
- * with IncomingMessage-shaped fields (including `req`, `socket`, `connection`) delegated live to the real response, not a real instance of it.
+ * with IncomingMessage-shaped fields (including `req`, `socket`, `connection`) delegated live to
+ * the real response, not a real instance of it.
  *
  * The host-facing tee is capped at `maxBytes` independently of the interceptor's own capture
  * (which has its own, separate `CappedBuffer` cap) — a host that doesn't drain the tee promptly
