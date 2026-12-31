@@ -221,6 +221,7 @@ export interface LLMRequestLogFeedback {
   llm_provider_unique_id?: string;
   original_output?: string;
   client_unique_id?: string;
+  /** Identifies what submitted the feedback. Sent unchanged when non-blank; otherwise the SDK sets its own. */
   collector?: string;
 }
 

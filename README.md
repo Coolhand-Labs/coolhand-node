@@ -245,6 +245,7 @@ const feedback = await coolhand.createFeedback({
 
 - **`creator_unique_id`** 👤 *User Tracking* - Unique ID to match feedback to the end user who created it
 - **`workload_hashid`** 🔗 *Workload Association* - Associate feedback with a specific workload
+- **`collector`** 🏷️ *Source Label* - Identifies what submitted the feedback (e.g. `'my-app/1.0'`). Sent unchanged when you set it; when omitted or blank, the SDK sets `coolhand-node-<version>-manual`.
 
 `createFeedback` resolves to the created record (or `null` on failure). Its optional
 `reference_number` is populated only when the server returns one; the REST API does not yet, so
