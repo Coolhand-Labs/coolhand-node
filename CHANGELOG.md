@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.22.0] - 2026-12-31
 
 ### ✨ New Features
 - **Workloads expose `slug` and `url`, and `getWorkload(id)` accepts a slug.** `WorkloadSummary` and the record `upsertWorkload`/`upsertTemplate` return gain `slug` (the workload's name-derived slug, `null` until the server's backfill reaches it) and `url` (its dashboard link). `getWorkload(id)` takes the hashid **or** the slug, matched case-insensitively and passed through as the path segment, with nothing resolved client-side. Both fields are optional in the types, so a server that predates slugs still type-checks; a slug changes when the workload is renamed, so keep storing the hashid (or your `key`). `upsertWorkload` still takes the `key` only and never sends a slug. See `docs/workload-search.md` and `docs/declared-workloads.md`. ([#344](https://github.com/Coolhand-Labs/coolhand-node/issues/344), [#345](https://github.com/Coolhand-Labs/coolhand-node/pull/345))
