@@ -688,7 +688,9 @@ function interceptRequest(
     req = originalRequest(options as any);
   } catch (err) {
     // The real request can throw synchronously (e.g. ERR_INVALID_PROTOCOL on a URL/module scheme
-    // mismatch); no req exists to carry the cleanup handlers below, so release the dedup entry here.
+    // mismatch); no req exists to carry the cleanup handlers below, so release the dedup entry and
+    // the request body capture here.
+    requestBodyCapture.discard();
     unregisterActiveRequest(requestId, uniqueId);
     throw err;
   }

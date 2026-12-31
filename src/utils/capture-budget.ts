@@ -89,7 +89,9 @@ const CAPTURE_BUDGET_KEY = '__coolhand_node_capture_budget_v1__';
 
 // Duck-typed: a copy of this module from the other build format has its own, distinct class.
 function isCaptureBudget(value: unknown): value is CaptureBudget {
-  return typeof value === 'object' && value !== null && typeof (value as { lease?: unknown }).lease === 'function';
+  if (typeof value !== 'object' || value === null) { return false; }
+  const candidate = value as { lease?: unknown; reserve?: unknown; release?: unknown };
+  return typeof candidate.lease === 'function' && typeof candidate.reserve === 'function' && typeof candidate.release === 'function';
 }
 
 function sharedBudget(): CaptureBudget {
