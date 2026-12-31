@@ -48,6 +48,10 @@ describe('the API key is not exposed by ordinary serialization or inspection', (
     expect(inspect({ nested: instance }, { depth: null })).not.toContain(KEY);
     expect(JSON.stringify({ ...instance })).not.toContain(KEY);
     expect(Object.keys(instance)).not.toContain('apiKey');
+    // Coolhand holds no key itself; every service must hold it as a non-enumerable own property.
+    if (!(instance instanceof Coolhand)) {
+      expect(Object.getOwnPropertyDescriptor(instance, 'apiKey')).toMatchObject({ value: KEY, enumerable: false });
+    }
     expect(Object.values(instance).some((v) => v === KEY)).toBe(false);
     expect(Object.entries(Object.assign({}, instance)).some(([k]) => k === 'apiKey')).toBe(false);
   });
@@ -76,7 +80,7 @@ describe('the non-enumerable key is still used for requests', () => {
     (global as any).fetch = fetchMock;
 
     const feedback = new FeedbackService(config);
-    await feedback.createFeedback({ llm_request_log_id: 1, like: true }).catch(() => undefined);
+    await feedback.createFeedback({ llm_request_log_id: 1, like: true });
 
     expect(fetchMock).toHaveBeenCalled();
     const init = fetchMock.mock.calls[0][1];

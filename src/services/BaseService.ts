@@ -166,7 +166,10 @@ export abstract class BaseService {
   /**
    * Defined non-enumerable in the constructor (hence `declare`: no field initializer is emitted), so
    * `console.log(service)`, `util.inspect`, `JSON.stringify`, `Object.keys` and spreads of a service
-   * (and of a `Coolhand`, which holds services) never print the key.
+   * (and of a `Coolhand`, which holds services) never print the key. It is still reachable by code
+   * that asks for hidden properties explicitly (`util.inspect(x, { showHidden: true })`,
+   * `Object.getOwnPropertyNames`, `Reflect.ownKeys`, direct property access); this guards against
+   * accidental logging, not a hostile caller in the same process.
    */
   protected declare apiKey: string;
   protected silent: boolean;
