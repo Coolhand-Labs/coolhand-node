@@ -644,7 +644,8 @@ export abstract class BaseService {
    * `.length`/`.map` far from here.
    *
    * @throws Error on network failure, a non-JSON body, or a JSON body that is not an array
-   *   (`"<noun> response was not a JSON array: <excerpt>"`). {@link HttpError} (with `.status`) on a non-2xx
+   *   (`"<noun> response was not a JSON array: <excerpt>"`; a `null` or scalar body is reported by
+   *   {@link parseJsonObject} as `"... was not a JSON object: ..."`). {@link HttpError} (with `.status`) on a non-2xx
    *   response.
    */
   protected async getJsonArrayWithHeaders<T>(

@@ -56,10 +56,10 @@ export class ApprenticeComparisonService extends BaseService {
     // not an array would otherwise throw a bare TypeError from `items.length` in the pagination fallback.
     const { summary, examples } = body;
     if (!Array.isArray(examples)) {
-      throw new Error('Apprentice comparison response was malformed: `examples` was not an array');
+      throw new Error(`Apprentice comparison response was malformed: \`examples\` was not an array: ${this.excerpt(JSON.stringify(body))}`);
     }
     if (!isSummary(summary)) {
-      throw new Error('Apprentice comparison response was malformed: `summary` was not an object');
+      throw new Error(`Apprentice comparison response was malformed: \`summary\` was not an object: ${this.excerpt(JSON.stringify(body))}`);
     }
     return { ...body, summary, examples, pagination: this.paginationFromHeaders(headers, examples, params) };
   }
