@@ -1,6 +1,7 @@
 import { FeedbackService, FeedbackServiceConfig } from '../src/services/FeedbackService';
 import { HttpError } from '../src/services/BaseService';
 import { LLMRequestLogFeedback, LLMRequestLogFeedbackResponse, SearchFeedbackResponse, LLMRequestLogFeedbackDetail } from '../src/types';
+import { CollectionMethod } from '../src/utils/collector';
 
 // Mock fetch for testing
 const originalFetch = (global as any).fetch;
@@ -400,38 +401,57 @@ describe('FeedbackService', () => {
       expect(capturedRequestBody.llm_request_log_feedback.collector).toMatch(/^coolhand-node-.*-auto-monitor$/);
     });
 
-    it('should not override existing collector field in feedback', async () => {
-      let capturedRequestBody: any;
+    describe('caller-supplied collector', () => {
+      const send = async (
+        feedback: LLMRequestLogFeedback,
+        method?: CollectionMethod,
+        service: FeedbackService = new FeedbackService({ apiKey: 'test-api-key', silent: true })
+      ) => {
+        let body: any;
+        (global as any).fetch = jest.fn().mockImplementation(async (_input: any, options: any) => {
+          body = JSON.parse(options.body);
+          return {
+            ok: true,
+            status: 200,
+            json: jest.fn().mockResolvedValue({ id: 123 }),
+            text: jest.fn().mockResolvedValue(JSON.stringify({ id: 123 }))
+          };
+        });
+        await service.createFeedback(feedback, method);
+        return body.llm_request_log_feedback;
+      };
 
-      (global as any).fetch = jest.fn().mockImplementation(async (input: any, options: any) => {
-        capturedRequestBody = JSON.parse(options.body);
-        return {
-          ok: true,
-          status: 200,
-          json: jest.fn().mockResolvedValue({ id: 123, like: true }),
-          text: jest.fn().mockResolvedValue(JSON.stringify({ id: 123, like: true }))
-        };
+      it('sends a caller collector unchanged', async () => {
+        const sent = await send({ explanation: 'x', collector: 'coolhand-cli-1.2.3/wildcard' });
+        expect(sent.collector).toBe('coolhand-cli-1.2.3/wildcard');
       });
 
-      const config: FeedbackServiceConfig = {
-        apiKey: 'test-api-key',
-        silent: true
-      };
+      it('prefers the caller collector over collectionMethod', async () => {
+        const sent = await send({ explanation: 'x', collector: 'my-app/1.0' }, 'manual');
+        expect(sent.collector).toBe('my-app/1.0');
+      });
 
-      const service = new FeedbackService(config);
+      it.each([undefined, '', '   ', 42 as unknown as string])('falls back to the SDK collector when collector is %p', async (collector) => {
+        const sent = await send({ explanation: 'x', collector }, 'manual');
+        expect(sent.collector).toMatch(/^coolhand-node-.*-manual$/);
+      });
 
-      const feedback: LLMRequestLogFeedback = {
-        llm_request_log_id: 456,
-        like: true,
-        collector: 'existing-collector-value'
-      };
+      it('runs a subclass addCollectorToData override only when the caller sends no collector', async () => {
+        class CliFeedbackService extends FeedbackService {
+          protected addCollectorToData<T extends Record<string, any>>(data: T): T & { collector: string } {
+            return { ...data, collector: 'cli-default' };
+          }
+        }
+        const service = new CliFeedbackService({ apiKey: 'test-api-key', silent: true });
 
-      await service.createFeedback(feedback, 'manual');
+        expect((await send({ explanation: 'x' }, undefined, service)).collector).toBe('cli-default');
+        expect((await send({ explanation: 'x', collector: 'cli/wildcard' }, undefined, service)).collector).toBe('cli/wildcard');
+      });
 
-      // The addCollectorToData method should override the existing collector field
-      expect(capturedRequestBody.llm_request_log_feedback.collector).toBeDefined();
-      expect(capturedRequestBody.llm_request_log_feedback.collector).toMatch(/^coolhand-node-.*-manual$/);
-      expect(capturedRequestBody.llm_request_log_feedback.collector).not.toBe('existing-collector-value');
+      it('keeps the other feedback fields when the caller collector is kept', async () => {
+        const sent = await send({ like: true, explanation: 'x', collector: 'my-app/1.0' });
+        expect(sent).toMatchObject({ sentiment: 'like', explanation: 'x', collector: 'my-app/1.0' });
+      });
     });
 
     it('should ensure collector field is in llm_request_log_feedback object, not at payload root', async () => {

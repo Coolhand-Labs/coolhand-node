@@ -22,9 +22,21 @@ export class FeedbackService extends BaseService {
     return { ...rest, sentiment: like ? 'like' : 'dislike' };
   }
 
+  // A blank or non-string collector (an untyped caller) counts as absent, so the SDK default still applies.
+  private hasCallerCollector(feedback: LLMRequestLogFeedback): boolean {
+    return typeof feedback.collector === 'string' && feedback.collector.trim() !== '';
+  }
+
+  /**
+   * Create a feedback record. A non-blank `collector` on `feedback` is sent unchanged (and
+   * `collectionMethod` is then unused, since it only picks the suffix of the SDK-derived string);
+   * otherwise the SDK-derived collector is applied.
+   */
   public async createFeedback(feedback: LLMRequestLogFeedback, collectionMethod?: CollectionMethod): Promise<LLMRequestLogFeedbackResponse | null> {
     const normalized = this.normalizeSentiment(feedback);
-    const feedbackWithCollector = this.addCollectorToData(normalized, collectionMethod);
+    const feedbackWithCollector = this.hasCallerCollector(normalized)
+      ? normalized
+      : this.addCollectorToData(normalized, collectionMethod);
 
     const payload: LLMRequestLogFeedbackPayload = {
       llm_request_log_feedback: feedbackWithCollector
