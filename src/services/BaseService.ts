@@ -644,7 +644,7 @@ export abstract class BaseService {
    * `.length`/`.map` far from here.
    *
    * @throws Error on network failure, a non-JSON body, or a JSON body that is not an array
-   *   (`"<noun> response was not a JSON array"`). {@link HttpError} (with `.status`) on a non-2xx
+   *   (`"<noun> response was not a JSON array: <excerpt>"`). {@link HttpError} (with `.status`) on a non-2xx
    *   response.
    */
   protected async getJsonArrayWithHeaders<T>(
@@ -654,7 +654,7 @@ export abstract class BaseService {
   ): Promise<{ body: T[]; headers: Headers }> {
     const { body, headers } = await this.getJsonWithHeaders<unknown>(url, noun, options);
     if (!Array.isArray(body)) {
-      throw new Error(`${noun} response was not a JSON array`);
+      throw new Error(`${noun} response was not a JSON array: ${this.excerpt(JSON.stringify(body))}`);
     }
     return { body, headers };
   }
