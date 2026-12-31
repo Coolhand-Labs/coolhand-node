@@ -163,7 +163,12 @@ export class HttpError extends Error {
 }
 
 export abstract class BaseService {
-  protected apiKey: string;
+  /**
+   * Defined non-enumerable in the constructor (hence `declare`: no field initializer is emitted), so
+   * `console.log(service)`, `util.inspect`, `JSON.stringify`, `Object.keys` and spreads of a service
+   * (and of a `Coolhand`, which holds services) never print the key.
+   */
+  protected declare apiKey: string;
   protected silent: boolean;
   protected debug: boolean;
   protected dryRun: boolean;
@@ -176,7 +181,12 @@ export abstract class BaseService {
    *   validated, and no `X-API-Key` header is sent when there is none.
    */
   constructor(config: BaseServiceConfig, endpointPath: string, options: { allowAnonymous?: boolean } = {}) {
-    this.apiKey = normalizeApiKey(config.apiKey, options.allowAnonymous ?? false);
+    Object.defineProperty(this, 'apiKey', {
+      value: normalizeApiKey(config.apiKey, options.allowAnonymous ?? false),
+      enumerable: false,
+      writable: true,
+      configurable: true
+    });
     this.silent = config.silent;
     this.debug = config.debug || false;
     this.dryRun = config.dryRun || false;
