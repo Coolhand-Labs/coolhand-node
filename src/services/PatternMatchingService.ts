@@ -557,10 +557,11 @@ export class PatternMatchingService {
     }
     // The authority runs to the first `/`, and the userinfo to the last `@` in it, so a password
     // holding an unescaped `?` or `#` (which is why such a URL fails to parse) is still stripped.
-    // A scheme-less `host?next=a:b@c.com` has its `:` after the query starts, so it is not userinfo.
+    // A scheme-less `host?next=a:b@c.com` has its `:` after the query starts, so it is not userinfo,
+    // and `host:8080?email=a@b.com` has a bare port (digits then `?`/`#`/end) after its `:`, so neither is.
     const withoutUserinfo = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')
       ? url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1')
-      : url.replace(/^[^/?#:]*:[^/]*@/, '');
+      : url.replace(/^[^/?#:]*:(?!\d+(?:[?#]|$))[^/]*@/, '');
     return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }
 

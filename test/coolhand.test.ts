@@ -952,6 +952,40 @@ describe('Coolhand Node Monitor', () => {
       }
     });
 
+    it('applies a custom patternsFile\'s header redactions when url is a URL object', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coolhand-patterns-'));
+      try {
+        const patternsFile = path.join(dir, 'patterns.json');
+        fs.writeFileSync(patternsFile, JSON.stringify({
+          patterns: [{ name: 'Corp', domains: ['api.corp.example'], headers: { 'x-corp-session': '[REDACTED]' } }]
+        }));
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true, patternsFile });
+
+        await monitor.logRequest({
+          ...buildRawRequest(),
+          url: new URL('https://api.corp.example/v1/chat'),
+          headers: { 'x-corp-session': 'sk-corp-session' }
+        } as any);
+
+        expect(capture.body.llm_request_log.raw_request.headers['x-corp-session']).toBe('[REDACTED]');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('sends a number or boolean body as given rather than as a string', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), request_body: false, response_body: 42 } as any);
+
+      expect(capture.body.llm_request_log.raw_request.request_body).toBe(false);
+      expect(capture.body.llm_request_log.raw_request.response_body).toBe(42);
+    });
+
     it('keeps a Date in a submitted body as its ISO string', async () => {
       const capture: { body?: any } = {};
       mockFetch(capture, { id: 1 });

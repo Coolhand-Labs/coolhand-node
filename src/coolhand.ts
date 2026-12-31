@@ -187,12 +187,11 @@ export class Coolhand {
     const sanitized: CoolhandCallData = { ...callData };
     // As the interceptors do, also apply the matched provider pattern's own header redactions (which
     // a custom `patternsFile` can extend beyond the default credential-header rules).
-    const pattern = typeof callData.url === 'string' ? patterns.matchesAPIPatternFromURL(callData.url)?.pattern : undefined;
-    if (typeof callData.url === 'string') {
-      sanitized.url = patterns.sanitizeURL(callData.url);
-    } else if (callData.url !== undefined && callData.url !== null) {
-      // An untyped caller may pass a `URL` object, which serializes to its full href (query secrets and all).
-      sanitized.url = patterns.sanitizeURL(String(callData.url));
+    // An untyped caller may pass a `URL` object, which serializes to its full href (query secrets and all).
+    const url = callData.url === undefined || callData.url === null ? undefined : String(callData.url);
+    const pattern = url === undefined ? undefined : patterns.matchesAPIPatternFromURL(url)?.pattern;
+    if (url !== undefined) {
+      sanitized.url = patterns.sanitizeURL(url);
     }
     // A header value that is not an object (e.g. a raw header string from an untyped caller) can't be
     // redacted by name, so it is dropped rather than sent as is.
@@ -207,12 +206,19 @@ export class Coolhand {
         : null;
     }
     if (callData.request_body !== undefined) {
-      sanitized.request_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.request_body));
+      sanitized.request_body = this.sanitizeBodyValue(callData.request_body);
     }
     if (callData.response_body !== undefined) {
-      sanitized.response_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.response_body));
+      sanitized.response_body = this.sanitizeBodyValue(callData.response_body);
     }
     return sanitized;
+  }
+
+  // A bare number or boolean carries no named credential field, so it is sent as given rather than
+  // being turned into a string by the JSON round trip.
+  private sanitizeBodyValue(body: unknown): CoolhandCallData['request_body'] {
+    if (typeof body === 'number' || typeof body === 'boolean') { return body as never; }
+    return this.patternMatchingService.sanitizeBody(Coolhand.toPlainJson(body));
   }
 
   // A fetch `Headers` (or `Map`) holds its entries internally, where `Object.entries` can't see them.

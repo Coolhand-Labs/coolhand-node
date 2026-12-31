@@ -492,6 +492,11 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeHeaders([1, 2, 'Authorization', 'Bearer x'])).toEqual({ authorization: '[REDACTED]' });
     });
 
+    it('does not mistake a scheme-less host:port followed by a query containing @ for userinfo', () => {
+      expect(service.sanitizeURL('localhost:8080?email=a@b.com')).toBe('localhost:8080?email=a@b.com');
+      expect(service.sanitizeURL('user:pass@host/v1')).toBe('host/v1');
+    });
+
     it('strips userinfo credentials from URLs, with or without a query string', () => {
       expect(service.sanitizeURL('http://user:pass@localhost:11434/api/chat')).toBe('http://localhost:11434/api/chat');
       expect(service.sanitizeURL('https://user:pass@a.com/x?key=abc&q=1')).toBe('https://a.com/x?key=%5BREDACTED%5D&q=1');
