@@ -835,6 +835,41 @@ describe('Coolhand Node Monitor', () => {
       });
     });
 
+    it('redacts query-string secrets in relative and scheme-less URLs', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: '/v1/chat?api_key=sk-rel-secret&model=gpt-4#frag' } as any);
+      expect(capture.body.llm_request_log.raw_request.url).toBe('/v1/chat?api_key=%5BREDACTED%5D&model=gpt-4#frag');
+
+      await monitor.logRequest({ ...buildRawRequest(), url: 'api.example.com/v1?token=sk-rel-secret' } as any);
+      expect(JSON.stringify(capture.body)).not.toContain('sk-rel-secret');
+    });
+
+    it('keeps a Date in a submitted body as its ISO string', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const rawRequest = { ...buildRawRequest(), request_body: { at: new Date('2026-06-02T00:00:00Z') } };
+
+      await monitor.logRequest(rawRequest as any);
+
+      expect(capture.body.llm_request_log.raw_request.request_body.at).toBe('2026-06-02T00:00:00.000Z');
+    });
+
+    it('resolves to null promptly for a body with several circular references', async () => {
+      (global as any).fetch = jest.fn();
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const circular: any = {};
+      circular.a = circular;
+      circular.b = circular;
+      circular.c = circular;
+
+      await expect(monitor.logRequest({ ...buildRawRequest(), request_body: circular } as any)).resolves.toBeNull();
+      expect((global as any).fetch).not.toHaveBeenCalled();
+    });
+
     it('resolves to null (not reject) when the raw request contains a circular reference', async () => {
       (global as any).fetch = jest.fn();
 

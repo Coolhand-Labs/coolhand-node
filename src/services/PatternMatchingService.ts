@@ -541,8 +541,29 @@ export class PatternMatchingService {
       }
       return redacted ? urlObj.toString() : url;
     } catch {
-      return url;
+      return PatternMatchingService.redactUnparsableURLQuery(url);
     }
+  }
+
+  // `new URL()` rejects relative or scheme-less URLs (`/v1/chat?key=...`, `api.example.com/v1?key=...`),
+  // which a manual `logRequest()` submission may carry. Their query string is still redacted by name.
+  private static redactUnparsableURLQuery(url: string): string {
+    const queryStart = url.indexOf('?');
+    if (queryStart === -1) { return url; }
+    const hashStart = url.indexOf('#', queryStart);
+    const queryEnd = hashStart === -1 ? url.length : hashStart;
+    const params = new URLSearchParams(url.slice(queryStart + 1, queryEnd));
+    const rebuilt = new URLSearchParams();
+    let redacted = false;
+    for (const [name, value] of params) {
+      if (PatternMatchingService.SENSITIVE_QUERY_PARAMS.has(PatternMatchingService.normalizeKey(name))) {
+        rebuilt.append(name, '[REDACTED]');
+        redacted = true;
+      } else {
+        rebuilt.append(name, value);
+      }
+    }
+    return redacted ? `${url.slice(0, queryStart + 1)}${rebuilt.toString()}${url.slice(queryEnd)}` : url;
   }
 
   // Substrings (not exact key names) so e.g. Elasticsearch's `encoded_api_key` is caught

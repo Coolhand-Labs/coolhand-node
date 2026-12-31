@@ -194,9 +194,21 @@ export class Coolhand {
     if (callData.response_headers && typeof callData.response_headers === 'object') {
       sanitized.response_headers = patterns.sanitizeHeaders(callData.response_headers);
     }
-    sanitized.request_body = patterns.sanitizeBody(callData.request_body);
-    sanitized.response_body = patterns.sanitizeBody(callData.response_body);
+    sanitized.request_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.request_body));
+    sanitized.response_body = patterns.sanitizeBody(Coolhand.toPlainJson(callData.response_body));
     return sanitized;
+  }
+
+  /**
+   * Reduces an object body to the plain JSON value that would be sent on the wire (honouring
+   * `toJSON`, so a `Date` stays an ISO string rather than becoming `{}`). Throws on a circular
+   * reference or a `BigInt` — as the send itself would — so the caller fails closed, and a shared or
+   * circular object graph can't make the depth-limited redaction walk expand exponentially.
+   */
+  private static toPlainJson(body: unknown): any {
+    if (body === null || typeof body !== 'object') { return body; }
+    const json = JSON.stringify(body);
+    return json === undefined ? undefined : JSON.parse(json);
   }
 
   /**

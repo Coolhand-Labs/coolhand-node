@@ -50,7 +50,7 @@ console.log(result?.id); // Coolhand log ID assigned by the API
 `logRequest()` redacts credentials in `rawRequest` before anything is sent, using the same rules as the automatic interceptors. This also applies to what `dryRun` and `debug` print, so raw captured data never reaches the console or Coolhand unredacted:
 
 - **Headers** (`headers` and `response_headers`): credential-bearing headers such as `Authorization`, `x-api-key`, `Cookie` and `Set-Cookie` become `[REDACTED]`. Header names are lowercased and repeated values are joined, as for intercepted calls.
-- **URL** (`url`): sensitive query parameters (`key`, `api_key`, `token`, `signature`, ...) become `[REDACTED]` and any `user:password@` userinfo is removed. URLs that are not plain HTTP(S) URLs, such as `claudecode://session/...`, pass through unchanged.
+- **URL** (`url`): sensitive query parameters (`key`, `api_key`, `token`, `signature`, ...) become `[REDACTED]` and any `user:password@` userinfo is removed. URLs with no secret in them, such as `claudecode://session/...`, pass through unchanged; relative URLs have their query string redacted the same way.
 - **Bodies** (`request_body` and `response_body`): credential fields such as `api_key`, `password`, `client_secret` and MCP `authorization_token` are redacted, as are credential-bearing form-encoded and multipart fields in string bodies. If a body cannot be sanitized it is dropped (`null`) rather than sent as is.
 
 Everything else (`id`, `timestamp`, `method`, `status_code`, `protocol`, `duration_ms`, message content, ...) is sent as you provided it. Your `rawRequest` object is never modified; redaction is applied to a copy. Redaction is key-name based, so a secret embedded in free-form message text is not detected.
