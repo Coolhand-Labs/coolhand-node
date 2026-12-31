@@ -42,7 +42,8 @@ export class CappedBuffer {
     const wanted = Math.min(chunk.length, remaining);
     const granted = this.lease ? this.lease.reserve(wanted) : wanted;
     if (granted > 0) {
-      this.chunks.push(granted < chunk.length ? chunk.subarray(0, granted) : chunk);
+      // A cut chunk is copied: a subarray would pin the whole chunk's memory while only `granted` bytes are counted.
+      this.chunks.push(granted < chunk.length ? Buffer.from(chunk.subarray(0, granted)) : chunk);
       this.bytes += granted;
     }
     if (granted < wanted) {
