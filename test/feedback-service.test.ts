@@ -626,13 +626,16 @@ describe('FeedbackService', () => {
 
     it('still truncates a long string explanation in verbose mode', async () => {
       const logSpy = jest.spyOn(console, 'log').mockImplementation();
-      (global as any).fetch = createMockFetch(respond);
-      const service = new FeedbackService({ apiKey: 'test-api-key', silent: false });
+      try {
+        (global as any).fetch = createMockFetch(respond);
+        const service = new FeedbackService({ apiKey: 'test-api-key', silent: false });
 
-      await service.createFeedback({ llm_request_log_id: 456, like: true, explanation: 'x'.repeat(150) });
+        await service.createFeedback({ llm_request_log_id: 456, like: true, explanation: 'x'.repeat(150) });
 
-      expect(logSpy.mock.calls.flat().join(' ')).toContain(`💭 Explanation: ${'x'.repeat(100)}...`);
-      logSpy.mockRestore();
+        expect(logSpy.mock.calls.flat().join(' ')).toContain(`💭 Explanation: ${'x'.repeat(100)}...`);
+      } finally {
+        logSpy.mockRestore();
+      }
     });
   });
 
