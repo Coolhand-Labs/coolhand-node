@@ -3,7 +3,8 @@ import type { IncomingMessage, ClientRequest } from 'http';
 import { CoolhandCallData, CoolhandRequestOptions, CoolhandMatchedPattern } from '../types';
 import { PatternMatchingService } from './PatternMatchingService.js';
 import { decompressBuffer, MAX_DECOMPRESSED_BYTES } from '../utils/decompress.js';
-import { CappedBuffer } from '../utils/capped-buffer.js';
+import { globalCaptureBudget } from '../utils/capture-budget.js';
+import { CappedBuffer, truncationMessage } from '../utils/capped-buffer.js';
 import { createDeferredBodyCapture } from '../utils/deferred-body-capture.js';
 import { isNonInferenceURL } from '../non-inference-filter.js';
 import { createResponseTee } from '../utils/tee-response.js';
@@ -418,9 +419,9 @@ export class RequestMonitoringService {
 
     this.log(`📞 Starting API call #${callData.id} to ${callData.url}`);
 
-    const requestBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, () => {
-      this.log(`⚠️ Request body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
-    });
+    const requestBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, (reason) => {
+      this.log(truncationMessage('Request body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
+    }, globalCaptureBudget);
 
     // Parsing + sanitizing a large body is expensive, so it runs after the host's send (see req.end
     // below) and is flushed before logging, so the logged body is always the sanitized one.
@@ -438,12 +439,14 @@ export class RequestMonitoringService {
     // the substitution and reopening the starvation bug for that calling convention.
     const req = originalRequest(options as any);
 
+    let responseSeen = false;
     patchResponseEmit(req, (res: IncomingMessage): IncomingMessage => {
       this.log(`📥 Response received for call #${callData.id}, status: ${res.statusCode}`);
+      responseSeen = true;
 
-      const responseBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, () => {
-        this.log(`⚠️ Response body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
-      });
+      const responseBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, (reason) => {
+        this.log(truncationMessage('Response body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
+      }, globalCaptureBudget);
 
       // See createResponseTee: hands listeners an independent stream so the interceptor's own
       // capture below can't starve a host callback that consumes `res` asynchronously.
@@ -484,6 +487,9 @@ export class RequestMonitoringService {
           } catch (err: any) {
             this.log(`⚠️ Response body capture failed for call #${callData.id}: ${err?.message}`);
             callData.response_body = null;
+          } finally {
+            // The raw bytes have been decoded (or abandoned); give the capture budget back.
+            responseBuffer.release();
           }
           callData.response_headers = this.patternMatchingService.sanitizeHeaders(res.headers, matchedPattern?.pattern);
           callData.status_code = res.statusCode || null;
@@ -541,6 +547,8 @@ export class RequestMonitoringService {
 
     req.on('error', (err) => {
       this.log(`❌ Request error for call #${callData.id}:`, err.message);
+    // No response means no finalize() to flush the request body; drop it so it stops holding capture budget.
+    if (!responseSeen) { requestBodyCapture.discard(); }
       // Adding this listener must not change what the host observes: with no host 'error'
       // listener, Node would have thrown the error from emit(); ours would otherwise swallow it
       // and leave the host's promise hanging. If we are the only listener at emit time, surface
@@ -621,8 +629,8 @@ export class RequestMonitoringService {
       // Capture the body as the host reads it (bounded, and a host cancel cancels the download —
       // see teeResponseForCapture) and log in the background once the host is done, so a
       // slow/streaming body doesn't delay the caller's fetch().
-      const capture = teeResponseForCapture(response, MAX_DECOMPRESSED_BYTES, () => {
-        this.log(`⚠️ Response body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
+      const capture = teeResponseForCapture(response, MAX_DECOMPRESSED_BYTES, (reason) => {
+        this.log(truncationMessage('Response body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
       });
       recordCapturedResponse(
         callData,

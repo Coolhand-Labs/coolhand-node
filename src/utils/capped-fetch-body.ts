@@ -1,4 +1,5 @@
-import { CappedBuffer } from './capped-buffer.js';
+import { globalCaptureBudget } from './capture-budget.js';
+import { CappedBuffer, type TruncationReason } from './capped-buffer.js';
 import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 
 /**
@@ -17,7 +18,7 @@ import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 export function readCappedResponseText(
   response: Response,
   maxBytes: number = MAX_DECOMPRESSED_BYTES,
-  onTruncate?: () => void
+  onTruncate?: (reason: TruncationReason) => void
 ): Promise<string> {
   return readCappedBodyText(response, maxBytes, onTruncate);
 }
@@ -34,7 +35,7 @@ export function readCappedResponseText(
 export function readCappedRequestText(
   request: Request,
   maxBytes: number = MAX_DECOMPRESSED_BYTES,
-  onTruncate?: () => void
+  onTruncate?: (reason: TruncationReason) => void
 ): Promise<string> {
   return readCappedBodyText(request, maxBytes, onTruncate);
 }
@@ -113,7 +114,7 @@ const COMPLETE_OUTCOME: CaptureOutcome = { text: null, incomplete: false };
 export function teeResponseForCapture(
   response: Response,
   maxBytes: number = MAX_DECOMPRESSED_BYTES,
-  onTruncate?: () => void,
+  onTruncate?: (reason: TruncationReason) => void,
   idleTimeoutMs: number = CAPTURE_IDLE_TIMEOUT_MS
 ): CapturedResponse {
   const body = response.body;
@@ -122,7 +123,7 @@ export function teeResponseForCapture(
   }
 
   // Dropped once the capture settles so a long-lived host body doesn't pin up to `maxBytes` of it.
-  let buffer: CappedBuffer | null = new CappedBuffer(maxBytes, onTruncate);
+  let buffer: CappedBuffer | null = new CappedBuffer(maxBytes, onTruncate, globalCaptureBudget);
   const reader = body.getReader();
   let resolveCaptured: (text: string) => void = () => undefined;
   let rejectCaptured: (reason: unknown) => void = () => undefined;
@@ -141,6 +142,7 @@ export function teeResponseForCapture(
     pendingFinalizers.delete(finish);
     clearTimeout(idleTimer);
     outcome = { text: buffer?.text() ?? '', incomplete: !sourceDone };
+    buffer?.release();
     buffer = null;
     settleCapture();
     // The host's stream closures outlive this settle; a retained resolver would pin `captured`, and its text.
@@ -244,7 +246,7 @@ export function teeResponseForCapture(
 function readCappedBodyText(
   bodyHolder: { body: ReadableStream<Uint8Array> | null; headers?: Headers; text(): Promise<string> },
   maxBytes: number,
-  onTruncate?: () => void
+  onTruncate?: (reason: TruncationReason) => void
 ): Promise<string> {
   const body = bodyHolder.body;
   if (!body || typeof body.getReader !== 'function') {
@@ -255,7 +257,7 @@ function readCappedBodyText(
     // resource's Content-Length, and there's nothing to read (or truncate) in that case.
     const declared = Number(bodyHolder.headers?.get?.('content-length'));
     if (body && Number.isInteger(declared) && declared > maxBytes) {
-      onTruncate?.();
+      onTruncate?.('cap');
       return Promise.resolve('');
     }
     // Not an `async` wrapper — that would add extra microtask ticks versus calling
@@ -266,7 +268,7 @@ function readCappedBodyText(
     // only memory guard).
     return bodyHolder.text().then((text) => {
       if (text.length <= maxBytes) { return text; }
-      onTruncate?.();
+      onTruncate?.('cap');
       return text.slice(0, maxBytes);
     });
   }
@@ -276,10 +278,11 @@ function readCappedBodyText(
 async function readCappedStream(
   body: ReadableStream<Uint8Array>,
   maxBytes: number,
-  onTruncate?: () => void
+  onTruncate?: (reason: TruncationReason) => void
 ): Promise<string> {
-  const buffer = new CappedBuffer(maxBytes, onTruncate);
+  const buffer = new CappedBuffer(maxBytes, onTruncate, globalCaptureBudget);
   const reader = body.getReader();
+  // Released (back to the capture budget) however the read ends, including a source error.
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -299,8 +302,9 @@ async function readCappedStream(
         break;
       }
     }
+    return buffer.text();
   } finally {
     reader.releaseLock();
+    buffer.release();
   }
-  return buffer.text();
 }
