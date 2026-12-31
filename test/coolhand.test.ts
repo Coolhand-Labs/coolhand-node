@@ -730,6 +730,111 @@ describe('Coolhand Node Monitor', () => {
       expect(capture.body.llm_request_log.metadata).toBeUndefined();
     });
 
+    describe('redaction of submitted data', () => {
+      function buildSensitiveRequest() {
+        return {
+          ...buildRawRequest(),
+          url: 'https://api.example.com/v1/chat?key=sk-url-secret&api_key=sk-url-secret-2&model=gpt-4',
+          headers: {
+            Authorization: 'Bearer sk-header-secret',
+            'X-API-Key': 'sk-header-secret-2',
+            'Content-Type': 'application/json'
+          },
+          request_body: {
+            model: 'gpt-4',
+            messages: [{ role: 'user', content: 'Hi' }],
+            api_key: 'sk-body-secret',
+            data_sources: [{ type: 'azure_search', parameters: { key: 'sk-datasource-secret' } }]
+          },
+          response_body: { id: 'r1', client_secret: 'sk-response-secret', content: 'Hello' },
+          response_headers: { 'Set-Cookie': 'session=sk-cookie-secret', 'Content-Type': 'application/json' }
+        };
+      }
+
+      it('redacts credential headers, URL query secrets and body secrets in the payload sent', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(buildSensitiveRequest() as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(sent.headers.authorization).toBe('[REDACTED]');
+        expect(sent.headers['x-api-key']).toBe('[REDACTED]');
+        expect(sent.response_headers['set-cookie']).toBe('[REDACTED]');
+        const sentUrl = new URL(sent.url);
+        expect(sentUrl.searchParams.get('key')).toBe('[REDACTED]');
+        expect(sentUrl.searchParams.get('api_key')).toBe('[REDACTED]');
+        expect(sent.request_body.api_key).toBe('[REDACTED]');
+        expect(sent.request_body.data_sources[0].parameters.key).toBe('[REDACTED]');
+        expect(sent.response_body.client_secret).toBe('[REDACTED]');
+        expect(JSON.stringify(capture.body)).not.toMatch(/sk-(header|url|body|datasource|response|cookie)/);
+      });
+
+      it('leaves non-sensitive fields untouched', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildSensitiveRequest();
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(new URL(sent.url).searchParams.get('model')).toBe('gpt-4');
+        expect(sent.headers['content-type']).toBe('application/json');
+        expect(sent.response_headers['content-type']).toBe('application/json');
+        expect(sent.request_body.model).toBe('gpt-4');
+        expect(sent.request_body.messages).toEqual([{ role: 'user', content: 'Hi' }]);
+        expect(sent.response_body.content).toBe('Hello');
+        expect(sent).toMatchObject({
+          id: 1,
+          timestamp: request.timestamp,
+          method: 'POST',
+          status_code: 200,
+          protocol: 'claudecode'
+        });
+      });
+
+      it('leaves an already-clean submission (e.g. a claudecode:// URL) unchanged', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildRawRequest();
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        expect(capture.body.llm_request_log.raw_request).toEqual({ ...request, response_headers: null });
+      });
+
+      it('does not mutate the caller\'s object', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildSensitiveRequest();
+        const snapshot = JSON.parse(JSON.stringify(request));
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        expect(request).toEqual(snapshot);
+      });
+
+      it('does not print unredacted data in dry-run or debug output', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        try {
+          (global as any).fetch = jest.fn();
+          const monitor = new Coolhand({ apiKey: 'test-key', silent: false, dryRun: true, debug: true });
+          await monitor.logRequest(buildSensitiveRequest() as any);
+
+          const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+          expect(output).toContain('Would send payload');
+          expect(output).not.toMatch(/sk-(header|url|body|datasource|response|cookie)/);
+          expect((global as any).fetch).not.toHaveBeenCalled();
+        } finally {
+          logSpy.mockRestore();
+        }
+      });
+    });
+
     it('resolves to null (not reject) when the raw request contains a circular reference', async () => {
       (global as any).fetch = jest.fn();
 

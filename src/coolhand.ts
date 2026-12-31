@@ -148,7 +148,10 @@ export class Coolhand {
    * coolhand-cli `capture-sessions` tool submitting locally-saved Claude Code / Codex
    * session turns.
    *
-   * @param rawRequest The captured request/response payload.
+   * @param rawRequest The captured request/response payload. Credentials in it are redacted
+   *   before anything is sent or logged, exactly as for automatically captured calls: sensitive
+   *   headers (`Authorization`, `x-api-key`, ...), URL query-string secrets and userinfo, and
+   *   credentials in the request/response bodies. Your object is not modified.
    * @param options Optional settings. `collector` identifies the submission source and
    *   overrides the default SDK collector string. `metadata` is a free-form object; the one
    *   convention the backend uses is `project_path` (e.g. `{ project_path: '/Users/me/my-project' }`
@@ -161,7 +164,39 @@ export class Coolhand {
     rawRequest: CoolhandCallData,
     options?: { collector?: string; metadata?: Record<string, unknown> }
   ): Promise<CoolhandLogResponse | null> {
-    return this.loggingService.logRequestToAPI(rawRequest, undefined, 'manual', options?.collector, options?.metadata);
+    let sanitized: CoolhandCallData;
+    try {
+      sanitized = this.sanitizeCallData(rawRequest);
+    } catch (error) {
+      // Fail closed: never send (or log) data that could not be redacted.
+      if (!this.silent) {
+        console.error('❌ Failed to log request to API: could not redact the submitted data:', error instanceof Error ? error.message : String(error));
+      }
+      return null;
+    }
+    return this.loggingService.logRequestToAPI(sanitized, undefined, 'manual', options?.collector, options?.metadata);
+  }
+
+  /**
+   * Applies the same redaction the automatic interceptors use to manually submitted call data:
+   * credential headers, URL query-string secrets and userinfo, and credentials in request/response
+   * bodies. Returns a copy — the caller's object is never mutated — and leaves every other field as is.
+   */
+  private sanitizeCallData(callData: CoolhandCallData): CoolhandCallData {
+    const patterns = this.patternMatchingService;
+    const sanitized: CoolhandCallData = { ...callData };
+    if (typeof callData.url === 'string') {
+      sanitized.url = patterns.sanitizeURL(callData.url);
+    }
+    if (callData.headers && typeof callData.headers === 'object') {
+      sanitized.headers = patterns.sanitizeHeaders(callData.headers);
+    }
+    if (callData.response_headers && typeof callData.response_headers === 'object') {
+      sanitized.response_headers = patterns.sanitizeHeaders(callData.response_headers);
+    }
+    sanitized.request_body = patterns.sanitizeBody(callData.request_body);
+    sanitized.response_body = patterns.sanitizeBody(callData.response_body);
+    return sanitized;
   }
 
   /**
