@@ -569,7 +569,8 @@ export class PatternMatchingService {
         withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#:]*:[^?#]*@/i, '$1');
       }
     } else {
-      withoutUserinfo = url.replace(/^[^/?#:]*:(?!\d+(?:[?#]|$))[^/]+@/, '');
+      // A `/` after a non-numeric first segment is treated as part of the password (`user:pa/ss@host`).
+      withoutUserinfo = url.replace(/^[^/?#:]*:(?!\d+(?:[/?#]|$)).+@/, '');
     }
     return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }

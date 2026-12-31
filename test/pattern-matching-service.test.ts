@@ -496,6 +496,11 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeURL('https://svc:p/ass@internal.example.com/v1/chat?x=1')).toBe('https://internal.example.com/v1/chat?x=1');
     });
 
+    it('strips a password holding an unescaped slash from a scheme-less userinfo URL', () => {
+      expect(service.sanitizeURL('user:pa/ss@host.example.com/v1')).toBe('host.example.com/v1');
+      expect(service.sanitizeURL('localhost:8080/v1/users/@me')).toBe('localhost:8080/v1/users/@me');
+    });
+
     it('sanitizes an unparseable URL with a very long run of colons in linear time', () => {
       const start = Date.now();
       service.sanitizeURL(`https://h:${':'.repeat(200000)}`);
