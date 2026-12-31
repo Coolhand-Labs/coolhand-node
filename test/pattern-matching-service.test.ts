@@ -507,6 +507,10 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeURL('xmpp:user@host.example')).toBe('xmpp:user@host.example');
     });
 
+    it('does not treat an empty password (`scheme:@scope/pkg`) as userinfo', () => {
+      expect(service.sanitizeURL('npm:@scope/pkg')).toBe('npm:@scope/pkg');
+    });
+
     it('does not mistake a scheme-less host:port followed by a query containing @ for userinfo', () => {
       expect(service.sanitizeURL('localhost:8080?email=a@b.com')).toBe('localhost:8080?email=a@b.com');
       expect(service.sanitizeURL('user:pass@host/v1')).toBe('host/v1');

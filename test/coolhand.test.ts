@@ -927,6 +927,22 @@ describe('Coolhand Node Monitor', () => {
       });
     });
 
+    it('redacts a Headers-like object from another library by its entries()', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      class ForeignHeaders {
+        entries() { return [['authorization', 'Bearer sk-foreign'], ['content-type', 'application/json']][Symbol.iterator](); }
+      }
+
+      await monitor.logRequest({ ...buildRawRequest(), headers: new ForeignHeaders() } as any);
+
+      expect(capture.body.llm_request_log.raw_request.headers).toEqual({
+        authorization: '[REDACTED]',
+        'content-type': 'application/json'
+      });
+    });
+
     it('applies a custom patternsFile\'s header redactions to manual submissions', async () => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coolhand-patterns-'));
       try {

@@ -223,8 +223,10 @@ export class Coolhand {
 
   // A fetch `Headers` (or `Map`) holds its entries internally, where `Object.entries` can't see them.
   private static plainHeaders(headers: object): object {
-    return typeof Headers !== 'undefined' && headers instanceof Headers || headers instanceof Map
-      ? Object.fromEntries(headers.entries())
+    // Duck-typed so a `Headers` from another realm or library (undici, node-fetch) is unpacked too.
+    const entries = (headers as { entries?: unknown }).entries;
+    return !Array.isArray(headers) && typeof entries === 'function'
+      ? Object.fromEntries(entries.call(headers) as Iterable<[string, unknown]>)
       : headers;
   }
 
