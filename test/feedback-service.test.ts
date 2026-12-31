@@ -552,6 +552,90 @@ describe('FeedbackService', () => {
     });
   });
 
+  describe('createFeedback never rejects on untyped (JS) input', () => {
+    const respond = { id: 'fb1', llm_request_log_id: 456 };
+
+    describe.each([true, false])('silent: %s', (silent) => {
+      let logSpy: jest.SpyInstance;
+      let errorSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        logSpy = jest.spyOn(console, 'log').mockImplementation();
+        errorSpy = jest.spyOn(console, 'error').mockImplementation();
+      });
+
+      afterEach(() => {
+        logSpy.mockRestore();
+        errorSpy.mockRestore();
+      });
+
+      it.each([
+        ['a number', 42],
+        ['an object', { text: 'hi' }],
+        ['an array', ['a', 'b']],
+        ['null', null],
+        ['a boolean', true]
+      ])('still sends the feedback when explanation is %s', async (_label, explanation) => {
+        const fetchMock = createMockFetch(respond);
+        (global as any).fetch = fetchMock;
+        const service = new FeedbackService({ apiKey: 'test-api-key', silent });
+
+        const result = await service.createFeedback({ llm_request_log_id: 456, like: true, explanation } as any);
+
+        expect(result).toEqual(respond);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const logged = logSpy.mock.calls.flat().join(' ');
+        expect(logged).not.toContain('💭 Explanation:');
+      });
+
+      it.each([
+        ['null', null],
+        ['undefined', undefined],
+        ['a string', 'great'],
+        ['a number', 7],
+        ['an array', []]
+      ])('resolves to null without a request when feedback is %s', async (_label, feedback) => {
+        const fetchMock = createMockFetch(respond);
+        (global as any).fetch = fetchMock;
+        const service = new FeedbackService({ apiKey: 'test-api-key', silent });
+
+        await expect(service.createFeedback(feedback as any)).resolves.toBeNull();
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        const errors = errorSpy.mock.calls.flat().join(' ');
+        if (silent) {
+          expect(errors).not.toContain('Failed to create feedback');
+        } else {
+          expect(errors).toContain('Failed to create feedback');
+          expect(errors).toContain('feedback must be an object');
+        }
+      });
+
+      it('resolves to null instead of rejecting when building the payload throws', async () => {
+        (global as any).fetch = createMockFetch(respond);
+        const service = new FeedbackService({ apiKey: 'test-api-key', silent });
+        const hostile = {
+          get llm_request_log_id(): string {
+            throw new Error('boom');
+          }
+        };
+
+        await expect(service.createFeedback(hostile as any)).resolves.toBeNull();
+      });
+    });
+
+    it('still truncates a long string explanation in verbose mode', async () => {
+      const logSpy = jest.spyOn(console, 'log').mockImplementation();
+      (global as any).fetch = createMockFetch(respond);
+      const service = new FeedbackService({ apiKey: 'test-api-key', silent: false });
+
+      await service.createFeedback({ llm_request_log_id: 456, like: true, explanation: 'x'.repeat(150) });
+
+      expect(logSpy.mock.calls.flat().join(' ')).toContain(`💭 Explanation: ${'x'.repeat(100)}...`);
+      logSpy.mockRestore();
+    });
+  });
+
   describe('like → sentiment normalization', () => {
     let capturedRequestBody: any;
     let service: FeedbackService;

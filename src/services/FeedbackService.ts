@@ -31,26 +31,41 @@ export class FeedbackService extends BaseService {
    * Create a feedback record. A non-blank `collector` on `feedback` is sent unchanged (and
    * `collectionMethod` is then unused, since it only picks the suffix of the SDK-derived string);
    * otherwise the SDK-derived collector is applied.
+   *
+   * Never rejects: a failed request, or input an untyped (JS) caller got wrong (a non-object
+   * `feedback`, a non-string `explanation`), resolves to `null` and, unless `silent`, is logged.
    */
   public async createFeedback(feedback: LLMRequestLogFeedback, collectionMethod?: CollectionMethod): Promise<LLMRequestLogFeedbackResponse | null> {
-    const normalized = this.normalizeSentiment(feedback);
-    const feedbackWithCollector = this.hasCallerCollector(normalized)
-      ? normalized
-      : this.addCollectorToData(normalized, collectionMethod);
+    try {
+      // Runtime guard for untyped callers: the destructuring and property reads below would throw on null.
+      if (typeof feedback !== 'object' || feedback === null || Array.isArray(feedback)) {
+        throw new TypeError('feedback must be an object');
+      }
 
-    const payload: LLMRequestLogFeedbackPayload = {
-      llm_request_log_feedback: feedbackWithCollector
-    };
+      const normalized = this.normalizeSentiment(feedback);
+      const feedbackWithCollector = this.hasCallerCollector(normalized)
+        ? normalized
+        : this.addCollectorToData(normalized, collectionMethod);
 
-    this.logFeedbackInfo(normalized);
+      const payload: LLMRequestLogFeedbackPayload = {
+        llm_request_log_feedback: feedbackWithCollector
+      };
 
-    const result = await this.sendRequest<LLMRequestLogFeedbackResponse>(
-      payload,
-      `✅ Successfully created feedback with ID: ${feedback.llm_request_log_id || 'N/A'}`
-    );
+      this.logFeedbackInfo(normalized);
 
-    this.logSeparator();
-    return result;
+      const result = await this.sendRequest<LLMRequestLogFeedbackResponse>(
+        payload,
+        `✅ Successfully created feedback with ID: ${feedback.llm_request_log_id || 'N/A'}`
+      );
+
+      this.logSeparator();
+      return result;
+    } catch (error) {
+      if (!this.silent) {
+        console.error(`❌ Failed to create feedback:`, this.describeError(error));
+      }
+      return null;
+    }
   }
 
   /**
@@ -102,8 +117,10 @@ export class FeedbackService extends BaseService {
     if (!this.silent) {
       console.log(`\n📝 CREATING FEEDBACK for LLM Request Log ID: ${feedback.llm_request_log_id}`);
       console.log(`🎭 Sentiment: ${feedback.sentiment ?? 'N/A'}`);
-      if (feedback.explanation) {
-        console.log(`💭 Explanation: ${feedback.explanation.substring(0, 100)}${feedback.explanation.length > 100 ? '...' : ''}`);
+      // typeof-checked: an untyped caller can pass a non-string, which has no substring/length.
+      const { explanation } = feedback;
+      if (typeof explanation === 'string' && explanation) {
+        console.log(`💭 Explanation: ${explanation.substring(0, 100)}${explanation.length > 100 ? '...' : ''}`);
       }
       if (this.dryRun) {
         console.log(`🚫 DRY RUN: API call will be skipped`);
