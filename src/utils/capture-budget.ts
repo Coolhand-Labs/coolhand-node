@@ -34,7 +34,7 @@ export class CaptureBudget {
     return this.limit;
   }
 
-  /** Changes the ceiling; bytes already reserved stay reserved. For tests. */
+  /** @internal Changes the ceiling; bytes already reserved stay reserved. Test-only hook, not a supported setting. */
   setLimit(limit: number): void {
     this.limit = limit;
   }
