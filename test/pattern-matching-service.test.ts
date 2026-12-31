@@ -501,6 +501,12 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeURL('localhost:8080/v1/users/@me')).toBe('localhost:8080/v1/users/@me');
     });
 
+    it('still redacts query secrets when an unparseable URL has an `@` inside its query', () => {
+      expect(service.sanitizeURL('//api.example.com?contact=a@b.com&key=SECRET')).toBe('//api.example.com?contact=a%40b.com&key=%5BREDACTED%5D');
+      expect(service.sanitizeURL('https://bad host?e=a@b.com&key=SECRET')).toBe('https://bad host?e=a%40b.com&key=%5BREDACTED%5D');
+      expect(service.sanitizeURL('https://u:p@bad host?e=a@b&key=SECRET')).toBe('https://bad host?e=a%40b&key=%5BREDACTED%5D');
+    });
+
     it('sanitizes an unparseable URL with a very long run of colons in linear time', () => {
       const start = Date.now();
       service.sanitizeURL(`https://h:${':'.repeat(200000)}`);

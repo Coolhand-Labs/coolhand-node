@@ -559,18 +559,36 @@ export class PatternMatchingService {
     // holding an unescaped `?` or `#` (which is why such a URL fails to parse) is still stripped.
     // A scheme-less `host?next=a:b@c.com` has its `:` after the query starts, so it is not userinfo,
     // and `host:8080?email=a@b.com` has a bare port (digits then `?`/`#`/end) after its `:`, so neither is.
+    // Records whether the stripped span ran across a `?` or `#`: then it may have swallowed the start of
+    // the real query (`//host?e=a@b.com&key=SECRET`), taking the sensitive names in it out of reach.
+    let crossedQuery = false;
+    const strip = (pattern: RegExp, replacement: string): string => url.replace(pattern, (match, ...groups) => {
+      crossedQuery ||= /[?#]/.test(match.slice(typeof groups[0] === 'string' ? groups[0].length : 0));
+      return replacement.replace('$1', typeof groups[0] === 'string' ? groups[0] : '');
+    });
     let withoutUserinfo: string;
+    let headOnly: RegExp;
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')) {
-      withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1');
+      withoutUserinfo = strip(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1');
       if (withoutUserinfo === url) {
         // A `user:pa/ss@host` password holding an unescaped `/` ends the authority early. Strip it too,
         // rather than leave the credential in a URL that can't be parsed anyway. (The user part excludes
         // `:` so only the first colon is tried; otherwise a URL of many colons would backtrack quadratically.)
-        withoutUserinfo = url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#:]*:[^?#]*@/i, '$1');
+        withoutUserinfo = strip(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#:]*:[^?#]*@/i, '$1');
       }
+      headOnly = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@/i;
     } else {
       // A `/` after a non-numeric first segment is treated as part of the password (`user:pa/ss@host`).
-      withoutUserinfo = url.replace(/^[^/?#:]*:(?!\d+(?:[/?#]|$)).+@/, '');
+      withoutUserinfo = strip(/^[^/?#:]*:(?!\d+(?:[/?#]|$)).+@/, '');
+      headOnly = /^[^/?#:]*:(?!\d+(?:[/?#]|$))[^?#]*@/;
+    }
+    if (crossedQuery) {
+      // Ambiguous: `?` could belong to a password or open the query. If the query read that way names a
+      // secret, redact that reading (with any userinfo before the `?` still stripped) rather than lose it.
+      const asQuery = PatternMatchingService.redactUnparsableURLQuery(url);
+      if (asQuery !== url) {
+        return asQuery.replace(headOnly, (_match, prefix: unknown) => (typeof prefix === 'string' ? prefix : ''));
+      }
     }
     return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
   }
