@@ -512,6 +512,12 @@ export class PatternMatchingService {
   ].map((name) => PatternMatchingService.normalizeKey(name)));
 
   public sanitizeURL(url: string): string {
+    // Untyped callers (and the manual `logRequest` path) can hand over a non-string; log it as text
+    // rather than throwing, and never as the literal words "undefined"/"null".
+    if (url === undefined || url === null) { return ''; }
+    if (typeof url !== 'string') {
+      try { url = String(url); } catch { return ''; }
+    }
     try {
       const urlObj = new URL(url);
       // A scheme-less `user:pass@host/v1` parses as an opaque `user:` URL with no host (and
