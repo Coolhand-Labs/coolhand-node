@@ -138,4 +138,38 @@ describe('isNonInferenceURL', () => {
       expect(isNonInferenceURL('not-a-url', 'GET')).toBe(false);
     });
   });
+
+  describe('hostname normalization', () => {
+    it('drops event_logging on a trailing-dot FQDN host', () => {
+      expect(isNonInferenceURL('https://api.anthropic.com./api/event_logging/v2/batch', 'POST')).toBe(true);
+    });
+
+    it('drops event_logging on a mixed-case host', () => {
+      expect(isNonInferenceURL('https://API.Anthropic.COM/api/event_logging/v2/batch', 'POST')).toBe(true);
+    });
+
+    it('drops event_logging on a mixed-case trailing-dot host', () => {
+      expect(isNonInferenceURL('https://Api.Anthropic.Com./api/event_logging/v2/batch', 'POST')).toBe(true);
+    });
+
+    it('drops ignored GET paths on a trailing-dot host', () => {
+      expect(isNonInferenceURL('https://api.anthropic.com./api/directory/servers', 'GET')).toBe(true);
+      expect(isNonInferenceURL('https://api.anthropic.com./v1/environments/env_abc123/work/poll?timeout=20', 'GET')).toBe(true);
+    });
+
+    it('still drops event_logging on the plain host', () => {
+      expect(isNonInferenceURL('https://api.anthropic.com/api/event_logging/v2/batch', 'POST')).toBe(true);
+    });
+
+    it('does not drop real inference calls on a trailing-dot or mixed-case host', () => {
+      expect(isNonInferenceURL('https://api.anthropic.com./v1/messages', 'POST')).toBe(false);
+      expect(isNonInferenceURL('https://API.Anthropic.com/v1/messages', 'POST')).toBe(false);
+      expect(isNonInferenceURL('https://api.anthropic.com/v1/messages', 'POST')).toBe(false);
+    });
+
+    it('does not widen to other hosts or subdomains with a trailing dot', () => {
+      expect(isNonInferenceURL('https://foo.api.anthropic.com./api/event_logging/v2/batch', 'POST')).toBe(false);
+      expect(isNonInferenceURL('https://api.openai.com./api/event_logging/v2/batch', 'POST')).toBe(false);
+    });
+  });
 });
