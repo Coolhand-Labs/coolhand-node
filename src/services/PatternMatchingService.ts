@@ -514,6 +514,9 @@ export class PatternMatchingService {
   public sanitizeURL(url: string): string {
     try {
       const urlObj = new URL(url);
+      // A scheme-less `user:pass@host/v1` parses as an opaque `user:` URL with no host (and
+      // `file:` URLs have none either); the lexical path below handles those.
+      if (!urlObj.host) { return PatternMatchingService.redactUnparsableURL(url); }
       let redacted = false;
       // `https://user:pass@host/...` — userinfo is a credential too.
       if (urlObj.username || urlObj.password) {
@@ -541,8 +544,74 @@ export class PatternMatchingService {
       }
       return redacted ? urlObj.toString() : url;
     } catch {
-      return url;
+      return PatternMatchingService.redactUnparsableURL(url);
     }
+  }
+
+  // Lexical counterpart for what `new URL()` can't parse: strips `//user:pass@` (or scheme-less
+  // `user:pass@`) userinfo, then redacts the query string by name.
+  private static redactUnparsableURL(url: string): string {
+    // Opaque schemes carry no authority, so an `@` there is part of the address, not userinfo.
+    if (/^(?:mailto|data|tel|urn|about|javascript|blob|sips?|xmpp|sms|geo|magnet|im):/i.test(url)) {
+      return PatternMatchingService.redactUnparsableURLQuery(url);
+    }
+    // The authority runs to the first `/`, and the userinfo to the last `@` in it, so a password
+    // holding an unescaped `?` or `#` (which is why such a URL fails to parse) is still stripped.
+    // A scheme-less `host?next=a:b@c.com` has its `:` after the query starts, so it is not userinfo,
+    // and `host:8080?email=a@b.com` has a bare port (digits then `?`/`#`/end) after its `:`, so neither is.
+    // Records whether the stripped span ran across a `?` or `#`: then it may have swallowed the start of
+    // the real query (`//host?e=a@b.com&key=SECRET`), taking the sensitive names in it out of reach.
+    let crossedQuery = false;
+    const strip = (pattern: RegExp, replacement: string): string => url.replace(pattern, (match, ...groups) => {
+      crossedQuery ||= /[?#]/.test(match.slice(typeof groups[0] === 'string' ? groups[0].length : 0));
+      return replacement.replace('$1', typeof groups[0] === 'string' ? groups[0] : '');
+    });
+    let withoutUserinfo: string;
+    let headOnly: RegExp;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) || url.startsWith('//')) {
+      withoutUserinfo = strip(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/]*@/i, '$1');
+      if (withoutUserinfo === url) {
+        // A `user:pa/ss@host` password holding an unescaped `/` ends the authority early. Strip it too,
+        // rather than leave the credential in a URL that can't be parsed anyway. (The user part excludes
+        // `:` so only the first colon is tried; otherwise a URL of many colons would backtrack quadratically.)
+        withoutUserinfo = strip(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/@?#:]*:[^?#]*@/i, '$1');
+      }
+      headOnly = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)[^/?#]*@/i;
+    } else {
+      // A `/` after a non-numeric first segment is treated as part of the password (`user:pa/ss@host`).
+      withoutUserinfo = strip(/^[^/?#:]*:(?!\d+(?:[/?#]|$)).+@/, '');
+      headOnly = /^[^/?#:]*:(?!\d+(?:[/?#]|$))[^?#]*@/;
+    }
+    if (crossedQuery) {
+      // Ambiguous: `?` could belong to a password or open the query. If the query read that way names a
+      // secret, redact that reading (with any userinfo before the `?` still stripped) rather than lose it.
+      const asQuery = PatternMatchingService.redactUnparsableURLQuery(url);
+      if (asQuery !== url) {
+        return asQuery.replace(headOnly, (_match, prefix: unknown) => (typeof prefix === 'string' ? prefix : ''));
+      }
+    }
+    return PatternMatchingService.redactUnparsableURLQuery(withoutUserinfo);
+  }
+
+  // `new URL()` rejects relative or scheme-less URLs (`/v1/chat?key=...`, `api.example.com/v1?key=...`),
+  // which a manual `logRequest()` submission may carry. Their query string is still redacted by name.
+  private static redactUnparsableURLQuery(url: string): string {
+    const queryStart = url.indexOf('?');
+    if (queryStart === -1) { return url; }
+    const hashStart = url.indexOf('#', queryStart);
+    const queryEnd = hashStart === -1 ? url.length : hashStart;
+    const params = new URLSearchParams(url.slice(queryStart + 1, queryEnd));
+    const rebuilt = new URLSearchParams();
+    let redacted = false;
+    for (const [name, value] of params) {
+      if (PatternMatchingService.SENSITIVE_QUERY_PARAMS.has(PatternMatchingService.normalizeKey(name))) {
+        rebuilt.append(name, '[REDACTED]');
+        redacted = true;
+      } else {
+        rebuilt.append(name, value);
+      }
+    }
+    return redacted ? `${url.slice(0, queryStart + 1)}${rebuilt.toString()}${url.slice(queryEnd)}` : url;
   }
 
   // Substrings (not exact key names) so e.g. Elasticsearch's `encoded_api_key` is caught

@@ -45,6 +45,16 @@ console.log(result?.id); // Coolhand log ID assigned by the API
 
 **`options.metadata?: Record<string, unknown>`** — a free-form object attached to the log. The one convention the backend cares about is a `project_path` key (e.g. `{ project_path: '/Users/me/my-project' }`); anything else you include is stored and echoed back as-is. Omit it entirely to leave the field unset.
 
+## Redaction
+
+`logRequest()` redacts credentials in `rawRequest` before anything is sent, using the same rules as the automatic interceptors. This also applies to what `dryRun` and `debug` print, so raw captured data never reaches the console or Coolhand unredacted:
+
+- **Headers** (`headers` and `response_headers`): credential-bearing headers such as `Authorization`, `x-api-key`, `Cookie` and `Set-Cookie` become `[REDACTED]`. Header names are lowercased and repeated values are joined, as for intercepted calls.
+- **URL** (`url`): sensitive query parameters (`key`, `api_key`, `token`, `signature`, ...) become `[REDACTED]` (percent-encoded as `%5BREDACTED%5D` in the URL string) and any `user:password@` userinfo is removed. URLs with no secret in them, such as `claudecode://session/...`, pass through unchanged; relative URLs have their query string redacted the same way.
+- **Bodies** (`request_body` and `response_body`): credential fields such as `api_key`, `password`, `client_secret` and MCP `authorization_token` are redacted, as are credential-bearing form-encoded and multipart fields in string bodies. If a body cannot be sanitized it is dropped (`null`) rather than sent as is, and a body that cannot be serialized to JSON (a circular reference or a `BigInt`) makes the whole `logRequest()` call resolve to `null` without sending anything.
+
+Everything else (`id`, `timestamp`, `method`, `status_code`, `protocol`, `duration_ms`, message content, ...) is sent as you provided it, as are any extra properties on `rawRequest` and `options.metadata`, so keep credentials out of those. A `headers` or `response_headers` value that is not an object is dropped (`headers` becomes `{}`, `response_headers` becomes `null`). Your `rawRequest` object is never modified; redaction is applied to a copy. Redaction is key-name based, so a secret embedded in free-form message text is not detected. Only the query string of a URL is redacted, not its `#fragment`, so do not submit URLs whose fragment carries a token (for example an OAuth implicit-flow redirect).
+
 ## Return value
 
 `Promise<CoolhandLogResponse | null>` — resolves to the API response on success, or `null` when:

@@ -492,6 +492,41 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeHeaders([1, 2, 'Authorization', 'Bearer x'])).toEqual({ authorization: '[REDACTED]' });
     });
 
+    it('strips a password holding an unescaped slash from an unparseable authority URL', () => {
+      expect(service.sanitizeURL('https://svc:p/ass@internal.example.com/v1/chat?x=1')).toBe('https://internal.example.com/v1/chat?x=1');
+    });
+
+    it('strips a password holding an unescaped slash from a scheme-less userinfo URL', () => {
+      expect(service.sanitizeURL('user:pa/ss@host.example.com/v1')).toBe('host.example.com/v1');
+      expect(service.sanitizeURL('localhost:8080/v1/users/@me')).toBe('localhost:8080/v1/users/@me');
+    });
+
+    it('still redacts query secrets when an unparseable URL has an `@` inside its query', () => {
+      expect(service.sanitizeURL('//api.example.com?contact=a@b.com&key=SECRET')).toBe('//api.example.com?contact=a%40b.com&key=%5BREDACTED%5D');
+      expect(service.sanitizeURL('https://bad host?e=a@b.com&key=SECRET')).toBe('https://bad host?e=a%40b.com&key=%5BREDACTED%5D');
+      expect(service.sanitizeURL('https://u:p@bad host?e=a@b&key=SECRET')).toBe('https://bad host?e=a%40b&key=%5BREDACTED%5D');
+    });
+
+    it('sanitizes an unparseable URL with a very long run of colons in linear time', () => {
+      const start = Date.now();
+      service.sanitizeURL(`https://h:${':'.repeat(200000)}`);
+      expect(Date.now() - start).toBeLessThan(1000);
+    });
+
+    it('leaves host-less sip/xmpp address URLs alone', () => {
+      expect(service.sanitizeURL('sip:alice@example.com')).toBe('sip:alice@example.com');
+      expect(service.sanitizeURL('xmpp:user@host.example')).toBe('xmpp:user@host.example');
+    });
+
+    it('does not treat an empty password (`scheme:@scope/pkg`) as userinfo', () => {
+      expect(service.sanitizeURL('npm:@scope/pkg')).toBe('npm:@scope/pkg');
+    });
+
+    it('does not mistake a scheme-less host:port followed by a query containing @ for userinfo', () => {
+      expect(service.sanitizeURL('localhost:8080?email=a@b.com')).toBe('localhost:8080?email=a@b.com');
+      expect(service.sanitizeURL('user:pass@host/v1')).toBe('host/v1');
+    });
+
     it('strips userinfo credentials from URLs, with or without a query string', () => {
       expect(service.sanitizeURL('http://user:pass@localhost:11434/api/chat')).toBe('http://localhost:11434/api/chat');
       expect(service.sanitizeURL('https://user:pass@a.com/x?key=abc&q=1')).toBe('https://a.com/x?key=%5BREDACTED%5D&q=1');

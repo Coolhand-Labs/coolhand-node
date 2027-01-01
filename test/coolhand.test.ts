@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Coolhand, CoolhandOptions } from '../src/index';
 import { CoolhandCallData } from '../src/types';
 
@@ -730,6 +733,298 @@ describe('Coolhand Node Monitor', () => {
       await monitor.logRequest(buildRawRequest() as any);
 
       expect(capture.body.llm_request_log.metadata).toBeUndefined();
+    });
+
+    describe('redaction of submitted data', () => {
+      function buildSensitiveRequest() {
+        return {
+          ...buildRawRequest(),
+          url: 'https://api.example.com/v1/chat?key=sk-url-secret&api_key=sk-url-secret-2&model=gpt-4',
+          headers: {
+            Authorization: 'Bearer sk-header-secret',
+            'X-API-Key': 'sk-header-secret-2',
+            'Content-Type': 'application/json'
+          },
+          request_body: {
+            model: 'gpt-4',
+            messages: [{ role: 'user', content: 'Hi' }],
+            api_key: 'sk-body-secret',
+            data_sources: [{ type: 'azure_search', parameters: { key: 'sk-datasource-secret' } }]
+          },
+          response_body: { id: 'r1', client_secret: 'sk-response-secret', content: 'Hello' },
+          response_headers: { 'Set-Cookie': 'session=sk-cookie-secret', 'Content-Type': 'application/json' }
+        };
+      }
+
+      it('redacts credential headers, URL query secrets and body secrets in the payload sent', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(buildSensitiveRequest() as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(sent.headers.authorization).toBe('[REDACTED]');
+        expect(sent.headers['x-api-key']).toBe('[REDACTED]');
+        expect(sent.response_headers['set-cookie']).toBe('[REDACTED]');
+        const sentUrl = new URL(sent.url);
+        expect(sentUrl.searchParams.get('key')).toBe('[REDACTED]');
+        expect(sentUrl.searchParams.get('api_key')).toBe('[REDACTED]');
+        expect(sent.request_body.api_key).toBe('[REDACTED]');
+        expect(sent.request_body.data_sources[0].parameters.key).toBe('[REDACTED]');
+        expect(sent.response_body.client_secret).toBe('[REDACTED]');
+        expect(JSON.stringify(capture.body)).not.toMatch(/sk-(header|url|body|datasource|response|cookie)/);
+      });
+
+      it('leaves non-sensitive fields untouched', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildSensitiveRequest();
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(new URL(sent.url).searchParams.get('model')).toBe('gpt-4');
+        expect(sent.headers['content-type']).toBe('application/json');
+        expect(sent.response_headers['content-type']).toBe('application/json');
+        expect(sent.request_body.model).toBe('gpt-4');
+        expect(sent.request_body.messages).toEqual([{ role: 'user', content: 'Hi' }]);
+        expect(sent.response_body.content).toBe('Hello');
+        expect(sent).toMatchObject({
+          id: 1,
+          timestamp: request.timestamp,
+          method: 'POST',
+          status_code: 200,
+          protocol: 'claudecode'
+        });
+      });
+
+      it('leaves an already-clean submission (e.g. a claudecode:// URL) unchanged', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildRawRequest();
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        expect(capture.body.llm_request_log.raw_request).toEqual({ ...request, response_headers: null });
+      });
+
+      it('does not mutate the caller\'s object', async () => {
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const request = buildSensitiveRequest();
+        const snapshot = JSON.parse(JSON.stringify(request));
+
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+        await monitor.logRequest(request as any);
+
+        expect(request).toEqual(snapshot);
+      });
+
+      it('does not print unredacted data in dry-run or debug output', async () => {
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+        try {
+          (global as any).fetch = jest.fn();
+          const monitor = new Coolhand({ apiKey: 'test-key', silent: false, dryRun: true, debug: true });
+          await monitor.logRequest(buildSensitiveRequest() as any);
+
+          const output = logSpy.mock.calls.map((call) => call.join(' ')).join('\n');
+          expect(output).toContain('Would send payload');
+          expect(output).not.toMatch(/sk-(header|url|body|datasource|response|cookie)/);
+          expect((global as any).fetch).not.toHaveBeenCalled();
+        } finally {
+          logSpy.mockRestore();
+        }
+      });
+    });
+
+    it('redacts query-string secrets in relative and scheme-less URLs', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: '/v1/chat?api_key=sk-rel-secret&model=gpt-4#frag' } as any);
+      expect(capture.body.llm_request_log.raw_request.url).toBe('/v1/chat?api_key=%5BREDACTED%5D&model=gpt-4#frag');
+
+      await monitor.logRequest({ ...buildRawRequest(), url: 'api.example.com/v1?token=sk-rel-secret' } as any);
+      expect(JSON.stringify(capture.body)).not.toContain('sk-rel-secret');
+    });
+
+    it('removes userinfo from protocol-relative and scheme-less URLs', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      for (const url of ['//user:sk-ui-secret@api.example.com/v1', 'user:sk-ui-secret@api.example.com/v1?model=gpt-4']) {
+        await monitor.logRequest({ ...buildRawRequest(), url } as any);
+        expect(JSON.stringify(capture.body)).not.toContain('sk-ui-secret');
+        expect(capture.body.llm_request_log.raw_request.url).toContain('api.example.com/v1');
+      }
+    });
+
+    it('drops a non-object headers value instead of sending it unredacted', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({
+        ...buildRawRequest(),
+        headers: 'Authorization: Bearer sk-raw-header',
+        response_headers: 'Set-Cookie: sk-raw-cookie'
+      } as any);
+
+      const sent = capture.body.llm_request_log.raw_request;
+      expect(sent.headers).toEqual({});
+      expect(sent.response_headers).toBeNull();
+      expect(JSON.stringify(capture.body)).not.toContain('sk-raw');
+    });
+
+    it('strips userinfo from unparsable and opaque-scheme URLs without corrupting them', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const send = async (url: string) => {
+        await monitor.logRequest({ ...buildRawRequest(), url } as any);
+        return capture.body.llm_request_log.raw_request.url;
+      };
+
+      expect(await send('https://svc:pa?ss@api.example.com/v1')).toBe('https://api.example.com/v1');
+      expect(await send('user:pa#ss@api.example.com/v1')).toBe('api.example.com/v1');
+      expect(await send('mailto:alice@example.com?subject=x')).toBe('mailto:alice@example.com?subject=x');
+    });
+
+    it('does not mistake an at-sign in a scheme-less URL query for userinfo', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: 'api.example.com?email=a:b@c.com' } as any);
+      expect(capture.body.llm_request_log.raw_request.url).toBe('api.example.com?email=a:b@c.com');
+    });
+
+    it('redacts the query of a URL object passed as url', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), url: new URL('https://api.example.com/v1?key=sk-urlobj') } as any);
+      expect(JSON.stringify(capture.body)).not.toContain('sk-urlobj');
+    });
+
+    it('redacts a fetch Headers instance rather than dropping it', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({
+        ...buildRawRequest(),
+        response_headers: new Headers({ authorization: 'Bearer sk-hdrs', 'content-type': 'application/json' })
+      } as any);
+
+      expect(capture.body.llm_request_log.raw_request.response_headers).toEqual({
+        authorization: '[REDACTED]',
+        'content-type': 'application/json'
+      });
+    });
+
+    it('redacts a Headers-like object from another library by its entries()', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      class ForeignHeaders {
+        entries() { return [['authorization', 'Bearer sk-foreign'], ['content-type', 'application/json']][Symbol.iterator](); }
+      }
+
+      await monitor.logRequest({ ...buildRawRequest(), headers: new ForeignHeaders() } as any);
+
+      expect(capture.body.llm_request_log.raw_request.headers).toEqual({
+        authorization: '[REDACTED]',
+        'content-type': 'application/json'
+      });
+    });
+
+    it('applies a custom patternsFile\'s header redactions to manual submissions', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coolhand-patterns-'));
+      try {
+        const patternsFile = path.join(dir, 'patterns.json');
+        fs.writeFileSync(patternsFile, JSON.stringify({
+          patterns: [{ name: 'Corp', domains: ['api.corp.example'], headers: { 'x-corp-session': '[REDACTED]' } }]
+        }));
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true, patternsFile });
+
+        await monitor.logRequest({
+          ...buildRawRequest(),
+          url: 'https://api.corp.example/v1/chat',
+          headers: { 'x-corp-session': 'sk-corp-session', 'content-type': 'application/json' }
+        } as any);
+
+        const sent = capture.body.llm_request_log.raw_request;
+        expect(sent.headers['x-corp-session']).toBe('[REDACTED]');
+        expect(sent.headers['content-type']).toBe('application/json');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('applies a custom patternsFile\'s header redactions when url is a URL object', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coolhand-patterns-'));
+      try {
+        const patternsFile = path.join(dir, 'patterns.json');
+        fs.writeFileSync(patternsFile, JSON.stringify({
+          patterns: [{ name: 'Corp', domains: ['api.corp.example'], headers: { 'x-corp-session': '[REDACTED]' } }]
+        }));
+        const capture: { body?: any } = {};
+        mockFetch(capture, { id: 1 });
+        const monitor = new Coolhand({ apiKey: 'test-key', silent: true, patternsFile });
+
+        await monitor.logRequest({
+          ...buildRawRequest(),
+          url: new URL('https://api.corp.example/v1/chat'),
+          headers: { 'x-corp-session': 'sk-corp-session' }
+        } as any);
+
+        expect(capture.body.llm_request_log.raw_request.headers['x-corp-session']).toBe('[REDACTED]');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it('sends a number or boolean body as given rather than as a string', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+
+      await monitor.logRequest({ ...buildRawRequest(), request_body: false, response_body: 42 } as any);
+
+      expect(capture.body.llm_request_log.raw_request.request_body).toBe(false);
+      expect(capture.body.llm_request_log.raw_request.response_body).toBe(42);
+    });
+
+    it('keeps a Date in a submitted body as its ISO string', async () => {
+      const capture: { body?: any } = {};
+      mockFetch(capture, { id: 1 });
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const rawRequest = { ...buildRawRequest(), request_body: { at: new Date('2026-06-02T00:00:00Z') } };
+
+      await monitor.logRequest(rawRequest as any);
+
+      expect(capture.body.llm_request_log.raw_request.request_body.at).toBe('2026-06-02T00:00:00.000Z');
+    });
+
+    it('resolves to null promptly for a body with several circular references', async () => {
+      (global as any).fetch = jest.fn();
+      const monitor = new Coolhand({ apiKey: 'test-key', silent: true });
+      const circular: any = {};
+      circular.a = circular;
+      circular.b = circular;
+      circular.c = circular;
+
+      await expect(monitor.logRequest({ ...buildRawRequest(), request_body: circular } as any)).resolves.toBeNull();
+      expect((global as any).fetch).not.toHaveBeenCalled();
     });
 
     it('resolves to null (not reject) when the raw request contains a circular reference', async () => {

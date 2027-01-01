@@ -732,7 +732,7 @@ see [docs/experiments.md](./docs/experiments.md).
 
 ## Security
 
-- API keys and other credentials in request headers, URL query strings and request and response bodies (Azure OpenAI "On Your Data" datastore credentials, MCP tokens, realtime client secrets, OAuth tokens) are automatically redacted; see [docs/global-monitoring.md](./docs/global-monitoring.md) for the full list
+- API keys and other credentials in request headers, URL query strings and request and response bodies (Azure OpenAI "On Your Data" datastore credentials, MCP tokens, realtime client secrets, OAuth tokens) are automatically redacted; see [docs/global-monitoring.md](./docs/global-monitoring.md) for the full list. Data you submit yourself through `logRequest()` is redacted the same way; see [docs/manual-submission.md](./docs/manual-submission.md#redaction)
 - No sensitive data is exposed in logs
 - Dry-run mode (`dryRun: true`) prevents any data from being sent to external servers
 

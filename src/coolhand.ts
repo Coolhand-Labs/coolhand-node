@@ -148,7 +148,10 @@ export class Coolhand {
    * coolhand-cli `capture-sessions` tool submitting locally-saved Claude Code / Codex
    * session turns.
    *
-   * @param rawRequest The captured request/response payload.
+   * @param rawRequest The captured request/response payload. Credentials in it are redacted
+   *   before anything is sent or logged, exactly as for automatically captured calls: sensitive
+   *   headers (`Authorization`, `x-api-key`, ...), URL query-string secrets and userinfo, and
+   *   credentials in the request/response bodies. Your object is not modified.
    * @param options Optional settings. `collector` identifies the submission source and
    *   overrides the default SDK collector string. `metadata` is a free-form object; the one
    *   convention the backend uses is `project_path` (e.g. `{ project_path: '/Users/me/my-project' }`
@@ -161,7 +164,83 @@ export class Coolhand {
     rawRequest: CoolhandCallData,
     options?: { collector?: string; metadata?: Record<string, unknown> }
   ): Promise<CoolhandLogResponse | null> {
-    return this.loggingService.logRequestToAPI(rawRequest, undefined, 'manual', options?.collector, options?.metadata);
+    let sanitized: CoolhandCallData;
+    try {
+      sanitized = this.sanitizeCallData(rawRequest);
+    } catch (error) {
+      // Fail closed: never send (or log) data that could not be redacted.
+      if (!this.silent) {
+        console.error('❌ Failed to log request to API: could not redact the submitted data:', error instanceof Error ? error.message : String(error));
+      }
+      return null;
+    }
+    return this.loggingService.logRequestToAPI(sanitized, undefined, 'manual', options?.collector, options?.metadata);
+  }
+
+  /**
+   * Applies the same redaction the automatic interceptors use to manually submitted call data:
+   * credential headers, URL query-string secrets and userinfo, and credentials in request/response
+   * bodies. Returns a copy — the caller's object is never mutated — and leaves every other field as is.
+   */
+  private sanitizeCallData(callData: CoolhandCallData): CoolhandCallData {
+    const patterns = this.patternMatchingService;
+    const sanitized: CoolhandCallData = { ...callData };
+    // As the interceptors do, also apply the matched provider pattern's own header redactions (which
+    // a custom `patternsFile` can extend beyond the default credential-header rules).
+    // An untyped caller may pass a `URL` object, which serializes to its full href (query secrets and all).
+    const url = callData.url === undefined || callData.url === null ? undefined : String(callData.url);
+    const pattern = url === undefined ? undefined : patterns.matchesAPIPatternFromURL(url)?.pattern;
+    if (url !== undefined) {
+      sanitized.url = patterns.sanitizeURL(url);
+    }
+    // A header value that is not an object (e.g. a raw header string from an untyped caller) can't be
+    // redacted by name, so it is dropped rather than sent as is.
+    if (callData.headers !== undefined && callData.headers !== null) {
+      sanitized.headers = typeof callData.headers === 'object'
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.headers), pattern)
+        : {};
+    }
+    if (callData.response_headers !== undefined && callData.response_headers !== null) {
+      sanitized.response_headers = typeof callData.response_headers === 'object'
+        ? patterns.sanitizeHeaders(Coolhand.plainHeaders(callData.response_headers), pattern)
+        : null;
+    }
+    if (callData.request_body !== undefined) {
+      sanitized.request_body = this.sanitizeBodyValue(callData.request_body);
+    }
+    if (callData.response_body !== undefined) {
+      sanitized.response_body = this.sanitizeBodyValue(callData.response_body);
+    }
+    return sanitized;
+  }
+
+  // A bare number or boolean carries no named credential field, so it is sent as given rather than
+  // being turned into a string by the JSON round trip.
+  private sanitizeBodyValue(body: unknown): unknown {
+    if (typeof body === 'number' || typeof body === 'boolean') { return body; }
+    return this.patternMatchingService.sanitizeBody(Coolhand.toPlainJson(body));
+  }
+
+  // A fetch `Headers` (or `Map`) holds its entries internally, where `Object.entries` can't see them.
+  private static plainHeaders(headers: object): object {
+    // Duck-typed so a `Headers` from another realm or library (undici, node-fetch) is unpacked too.
+    const entries = (headers as { entries?: unknown }).entries;
+    return !Array.isArray(headers) && typeof entries === 'function'
+      ? Object.fromEntries(entries.call(headers) as Iterable<[string, unknown]>)
+      : headers;
+  }
+
+  /**
+   * Reduces an object body to the plain JSON value that would be sent on the wire (honouring
+   * `toJSON`, so a `Date` stays an ISO string rather than becoming `{}`). Throws on a circular
+   * reference or a `BigInt` — as the send itself would — so the caller fails closed, and a shared or
+   * circular object graph can't make the depth-limited redaction walk expand exponentially.
+   */
+  private static toPlainJson(body: unknown): Record<string, unknown> | string | null {
+    if (body === null || typeof body === 'string') { return body; }
+    if (typeof body !== 'object') { return JSON.stringify(body) ?? null; }
+    const json = JSON.stringify(body);
+    return json === undefined ? null : JSON.parse(json);
   }
 
   /**
