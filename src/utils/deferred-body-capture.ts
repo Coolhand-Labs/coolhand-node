@@ -8,6 +8,8 @@ export interface BufferedBodyCapture {
   schedule(): void;
   /** Run the capture now if it hasn't run yet. Safe to call repeatedly (e.g. before logging). */
   flush(): void;
+  /** Drop the body unparsed (e.g. the request failed before any response); later flush/schedule do nothing. */
+  discard(): void;
 }
 
 /**
@@ -15,6 +17,7 @@ export interface BufferedBodyCapture {
  * been sent. `assign` only ever receives sanitized output (or `null`): parseAndSanitizeBody fails
  * closed, and any other failure (e.g. reading the buffer) leaves the body unassigned. Errors are
  * swallowed because `schedule()` runs in a timer callback, where a throw would crash the host.
+ * Once it has run (or been discarded) the buffer is released, returning its capture-budget reservation.
  */
 export function createDeferredBodyCapture(
   buffer: CappedBuffer,
@@ -31,11 +34,19 @@ export function createDeferredBodyCapture(
       assign(parseAndSanitizeBody(buffer.text(), sanitize, onError));
     } catch (err) {
       onError(err);
+    } finally {
+      buffer.release();
     }
+  };
+
+  const discard = (): void => {
+    done = true;
+    buffer.release();
   };
 
   return {
     schedule: () => { setImmediate(flush); },
-    flush
+    flush,
+    discard
   };
 }

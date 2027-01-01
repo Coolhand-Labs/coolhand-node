@@ -9,7 +9,8 @@ import { CoolhandCallData, CoolhandRequestOptions, CoolhandMatchedPattern } from
 import { PatternMatchingService } from './services/PatternMatchingService.js';
 import { LoggingService } from './services/LoggingService.js';
 import { decompressBuffer, MAX_DECOMPRESSED_BYTES } from './utils/decompress.js';
-import { CappedBuffer } from './utils/capped-buffer.js';
+import { globalCaptureBudget } from './utils/capture-budget.js';
+import { CappedBuffer, truncationMessage } from './utils/capped-buffer.js';
 import { createDeferredBodyCapture } from './utils/deferred-body-capture.js';
 import { isNonInferenceURL } from './non-inference-filter.js';
 import { createResponseTee } from './utils/tee-response.js';
@@ -663,9 +664,9 @@ function interceptRequest(
 
   log(`📞 Starting API call #${callData.id} to ${callData.url}`);
 
-  const requestBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, () => {
-    log(`⚠️ Request body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
-  });
+  const requestBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, (reason) => {
+    log(truncationMessage('Request body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
+  }, globalCaptureBudget);
 
   // Parsing + sanitizing a large body is expensive, so it runs after the host's send (see req.end
   // below) and is flushed before logging, so the logged body is always the sanitized one.
@@ -687,17 +688,21 @@ function interceptRequest(
     req = originalRequest(options as any);
   } catch (err) {
     // The real request can throw synchronously (e.g. ERR_INVALID_PROTOCOL on a URL/module scheme
-    // mismatch); no req exists to carry the cleanup handlers below, so release the dedup entry here.
+    // mismatch); no req exists to carry the cleanup handlers below, so release the dedup entry and
+    // the request body capture here.
+    requestBodyCapture.discard();
     unregisterActiveRequest(requestId, uniqueId);
     throw err;
   }
 
+  let responseSeen = false;
   patchResponseEmit(req, (res: HttpIncomingMessage): HttpIncomingMessage => {
     log(`📥 Response received for call #${callData.id}, status: ${res.statusCode}`);
+    responseSeen = true;
 
-    const responseBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, () => {
-      log(`⚠️ Response body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
-    });
+    const responseBuffer = new CappedBuffer(MAX_DECOMPRESSED_BYTES, (reason) => {
+      log(truncationMessage('Response body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
+    }, globalCaptureBudget);
 
     // See createResponseTee: hands listeners an independent stream so the interceptor's own
     // capture below can't starve a host callback that consumes `res` asynchronously.
@@ -739,6 +744,9 @@ function interceptRequest(
         } catch (err: any) {
           log(`⚠️ Response body capture failed for call #${callData.id}: ${err?.message}`);
           callData.response_body = null;
+        } finally {
+          // The raw bytes have been decoded (or abandoned); give the capture budget back.
+          responseBuffer.release();
         }
         const s = getState();
         callData.response_headers = s.globalPatternService?.sanitizeHeaders(res.headers, matchedPattern?.pattern) || {};
@@ -800,6 +808,10 @@ function interceptRequest(
     log(`📤 Request complete for call #${callData.id}`);
     return result;
   });
+
+  // A request that ends (error, abort, timeout) without any response never reaches finalize(), so drop its
+  // request body here; otherwise it would hold capture budget until garbage collection.
+  req.on('close', () => { if (!responseSeen) { requestBodyCapture.discard(); } });
 
   req.on('error', (err: Error) => {
     log(`❌ Request error for call #${callData.id}:`, err.message);
@@ -891,8 +903,8 @@ async function interceptFetch(
     // Capture the body as the host reads it (bounded, and a host cancel cancels the download —
     // see teeResponseForCapture) and log in the background once the host is done, so a
     // slow/streaming body doesn't delay the caller's fetch().
-    const capture = teeResponseForCapture(response, MAX_DECOMPRESSED_BYTES, () => {
-      log(`⚠️ Response body for call #${callData.id} exceeded ${MAX_DECOMPRESSED_BYTES} bytes; truncating capture`);
+    const capture = teeResponseForCapture(response, MAX_DECOMPRESSED_BYTES, (reason) => {
+      log(truncationMessage('Response body', callData.id, MAX_DECOMPRESSED_BYTES, reason));
     });
     recordCapturedResponse(
       callData,

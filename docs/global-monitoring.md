@@ -45,6 +45,17 @@ A streamed response your code stops reading before it ends (a `break` out of `fo
 - Applies to any response body that is cut off, not only SSE. Calls made with `logRequest()` can set `stream_incomplete: true` themselves ([manual submission](./manual-submission.md)).
 - A fetch whose body is never read (a status-only `if (!res.ok)` check) is logged after the 30-second idle window with the body read so far and `stream_incomplete: true`.
 
+### Capture memory limits
+
+Capturing a body never costs your own request or response any data, and the memory it keeps is bounded twice:
+
+- **Per request: 50 MiB.** Each captured request body, response body and decompressed response is cut at 50 MiB (see the truncation notes above).
+- **Across the process: 256 MiB.** All captures in flight at once draw on one shared budget (`MAX_GLOBAL_CAPTURE_BYTES`), so a burst of large LLM responses cannot make the capture buffers add up past it (the uncounted items listed below, such as the text of a finished call while it is parsed and queued for logging, are outside this bound). A capture reserves bytes from the budget as it buffers them and returns them when the call is logged, abandoned, aborted or errors (and, as a backstop, when it is garbage-collected).
+
+When the shared budget runs out, a capture degrades exactly as if it had hit its 50 MiB cap: it keeps what it has already buffered, drops the rest, and the record is logged with the truncated body (a debug-mode line says the capture budget was the reason; a record logged while the budget is empty can carry an empty or `null` body, indistinguishable from a call without one). It never waits for budget, and it never delays, truncates or fails your own request or response: your code always receives the full body. A `fetch` response your code has stalled on (stopped reading without cancelling) keeps its buffered bytes reserved until the 30-second idle finalize, so a few large stalled streams can briefly squeeze other captures. Likewise, a `fetch` `Request` whose body stream stays open (an upload that never finishes) keeps what it has read so far reserved until that stream ends. Once a capture has been cut it stays cut, even if other calls free budget meanwhile, so a logged body never has a gap in the middle.
+
+What the budget counts: the raw bytes each capture buffers (request bodies, `http`/`https` response bodies, and `fetch` response and `Request` bodies). It does not count the stream handed to your code (it carries your data, so it can never be shed; it has its own per-request cap), the text of a finished call while it is decompressed, parsed, sanitized and queued for logging, or a `fetch` body from a non-standard `Response`-like object without a readable stream. The limit is not configurable.
+
 ### Request duration (`duration_ms`)
 
 Every captured call carries `raw_request.duration_ms`: wall-clock milliseconds, on a monotonic clock, from the moment the SDK intercepts the request to the moment the response ends. For a streamed response that is the end of the stream, not the first byte. A call that ends with an HTTP error status (4xx/5xx) reports its real elapsed time like any other, and a stream cut off by `stream_incomplete` reports the time until it was cut off (the backend nulls latency for those). The backend stores it as the log's latency for providers that do not report their own. Requests that fail before any response arrives (a refused connection, a thrown `fetch()` error) are not logged, so they carry no duration.
