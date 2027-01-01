@@ -1,22 +1,60 @@
-import type { IncomingMessage } from 'http';
+import type { ClientRequest, IncomingMessage } from 'http';
 import type { PassThrough } from 'stream';
 import { MAX_DECOMPRESSED_BYTES } from './decompress.js';
 
-const COPIED_FIELDS = [
-  'statusCode', 'statusMessage', 'headers', 'rawHeaders',
+/**
+ * `IncomingMessage` fields forwarded to the tee (`req` and `aborted` are delegated separately in
+ * {@link delegateIncomingMessageFields}, as they aren't plain reads of the same name). Each is
+ * delegated to the real response through a getter rather than copied once, because several change
+ * over time (`complete` is `false` until the body has fully arrived, `trailers`/`rawTrailers` are
+ * only populated at the end, and `req`/`socket` can be (re)assigned after construction) and a
+ * snapshot taken at construction would go stale.
+ * `req` and `connection` are included because host libraries commonly read `res.req` (the
+ * `ClientRequest` that produced the response) and `res.connection` / `res.socket`.
+ */
+const DELEGATED_FIELDS = [
+  'statusCode', 'statusMessage', 'headers', 'headersDistinct', 'rawHeaders',
   'httpVersion', 'httpVersionMajor', 'httpVersionMinor',
-  'method', 'url', 'socket', 'trailers', 'rawTrailers', 'complete', 'aborted',
+  'method', 'url', 'socket', 'connection',
+  'trailers', 'trailersDistinct', 'rawTrailers', 'complete',
 ] as const satisfies readonly (keyof IncomingMessage)[];
 
 /** Duck-typed stand-in for `IncomingMessage` returned by {@link createResponseTee}. */
-export type ResponseTee = PassThrough & Pick<IncomingMessage, (typeof COPIED_FIELDS)[number]> & {
+export type ResponseTee = PassThrough & Pick<IncomingMessage, (typeof DELEGATED_FIELDS)[number] | 'aborted'> & {
+  /** The `ClientRequest` that produced this response (set by Node on client responses). */
+  req?: ClientRequest;
   setTimeout?: (msecs: number, callback?: () => void) => ResponseTee;
 };
 
-function copyIncomingMessageMetadata(res: IncomingMessage, target: ResponseTee): void {
-  for (const field of COPIED_FIELDS) {
-    (target as any)[field] = res[field];
+/**
+ * Defines `name` on `target` as a live accessor reading `source()`. A host that assigns to the
+ * property gets an ordinary own data property from then on (matching how it could overwrite the
+ * field on a real `IncomingMessage`) rather than a silently ignored or throwing write.
+ */
+function defineDelegated(target: object, name: string, source: () => unknown): void {
+  // Reflect.defineProperty rather than Object.defineProperty: the latter is a commonly stubbed
+  // global in host test suites (a stub that copies `descriptor.value` would silently turn these
+  // accessors into `undefined`), whereas Reflect's is not.
+  Reflect.defineProperty(target, name, {
+    configurable: true,
+    enumerable: true,
+    get: source,
+    set(value: unknown) {
+      Reflect.defineProperty(target, name, { configurable: true, enumerable: true, writable: true, value });
+    },
+  });
+}
+
+function delegateIncomingMessageFields(res: IncomingMessage, target: ResponseTee, isAborted: () => boolean): void {
+  for (const field of DELEGATED_FIELDS) {
+    defineDelegated(target, field, () => res[field]);
   }
+  // `req` is assigned by Node's ClientRequest when it hands over the response; it isn't declared
+  // on the IncomingMessage typings, hence the Reflect read.
+  defineDelegated(target, 'req', () => Reflect.get(res, 'req'));
+  // `aborted` also reflects the 'aborted' event we forward, so it stays accurate even when the
+  // real response's own flag lags the event.
+  defineDelegated(target, 'aborted', () => isAborted() || Boolean(res.aborted));
   // PassThrough has no setTimeout of its own (that's an IncomingMessage-specific method) —
   // shim it so host code calling `res.setTimeout(...)` still works. Wrapped rather than bound:
   // IncomingMessage#setTimeout returns `this` for chaining, and binding to `res` would leak the
@@ -52,7 +90,8 @@ function hostIsReading(hostStream: ResponseTee): boolean {
  * one that nobody will ever read is wasted work at best.
  *
  * `instanceof http.IncomingMessage` is `false` for the returned tee — it's a real `PassThrough`
- * with IncomingMessage-shaped metadata copied on, not a real instance of it.
+ * with IncomingMessage-shaped fields (including `req`, `socket`, `connection`) delegated live to
+ * the real response, not a real instance of it.
  *
  * The host-facing tee is capped at `maxBytes` independently of the interceptor's own capture
  * (which has its own, separate `CappedBuffer` cap) — a host that doesn't drain the tee promptly
@@ -77,7 +116,8 @@ export function createResponseTee(
   // listener silently never sees 'end' once the cap trips, same as any other tee-ending error.
   hostStream.on('error', () => { /* see comment above */ });
 
-  copyIncomingMessageMetadata(res, hostStream);
+  let aborted = false;
+  delegateIncomingMessageFields(res, hostStream, () => aborted);
 
   res.on('data', (chunk: any) => {
     // The host may have destroyed its stream (e.g. to abandon a download early) since the last
@@ -117,9 +157,6 @@ export function createResponseTee(
   });
 
   res.on('end', () => {
-    // Refresh fields that are only accurate once the response has fully arrived (`complete`
-    // reads `false` until 'end'; `rawTrailers` is reassigned, not mutated, by Node's http parser).
-    copyIncomingMessageMetadata(res, hostStream);
     hostStream.end();
   });
 
@@ -131,7 +168,7 @@ export function createResponseTee(
   // forwarding them, a host relying on either (e.g. `res.on('aborted', cleanup)` to detect a
   // truncated response) would silently stop working once handed the tee instead of the real `res`.
   res.on('aborted', () => {
-    hostStream.aborted = true;
+    aborted = true;
     hostStream.emit('aborted');
   });
 
