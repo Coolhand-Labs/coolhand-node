@@ -25,7 +25,7 @@ describe('CaptureBudget', () => {
     for (const key of Reflect.ownKeys(budget)) {
       const descriptor = Reflect.getOwnPropertyDescriptor(budget, key);
       if (!descriptor?.configurable) { continue; }
-      Reflect.defineProperty(budget, key, { configurable: true, get: () => descriptor.value, set: (value) => Reflect.set(budget, key, value) });
+      Reflect.defineProperty(budget, key, { configurable: true, get: () => descriptor.value, set: (value) => { Reflect.set(budget, key, value); } });
     }
 
     expect(budget.reserve(4)).toBe(4);
