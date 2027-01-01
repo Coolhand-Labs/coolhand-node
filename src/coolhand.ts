@@ -167,7 +167,9 @@ export class Coolhand {
   /**
    * Create feedback for an LLM request log
    * @param feedback The feedback data
-   * @returns Promise resolving to the created feedback response or null if failed
+   * @returns Promise resolving to the created feedback response or null if failed. Never
+   *   rejects, including for malformed input from untyped (JS) callers, such as a non-object
+   *   `feedback`.
    */
   public async createFeedback(feedback: LLMRequestLogFeedback): Promise<LLMRequestLogFeedbackResponse | null> {
     return this.feedbackService.createFeedback(feedback, 'manual');
