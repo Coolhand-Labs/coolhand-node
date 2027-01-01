@@ -542,7 +542,9 @@ describe('Coolhand Node Monitor', () => {
       const requests: Array<{ url: string; init: any }> = [];
       (global as any).fetch = jest.fn().mockImplementation(async (url: string, init: any) => {
         requests.push({ url, init });
-        return { ok: true, status, text: jest.fn().mockResolvedValue(JSON.stringify(body)), headers: new Headers() };
+        // The experiment list endpoint renders a bare array; every other call gets `body`.
+        const reply = url.split('?')[0].endsWith('/api/v2/experiments') && init.method === 'GET' ? [] : body;
+        return { ok: true, status, text: jest.fn().mockResolvedValue(JSON.stringify(reply)), headers: new Headers() };
       });
       return requests;
     }

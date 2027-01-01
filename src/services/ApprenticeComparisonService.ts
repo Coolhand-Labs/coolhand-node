@@ -8,6 +8,11 @@ interface ApprenticeComparisonBody {
   examples: ApprenticeComparisonExample[];
 }
 
+// Checks only that `summary` is an object; its fields are not validated individually.
+function isSummary(value: unknown): value is ApprenticeComparisonSummary {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * Access to `GET /api/v2/apprentice_comparisons` — how a Squishling apprentice (an LLM shadowing a
  * Ruby implementation, the champion, which still answers every call) compares with the champion,
@@ -29,7 +34,8 @@ export class ApprenticeComparisonService extends BaseService {
    *   `min_decisive` decisive calls). `examples` is one page of calls, filtered by `category`;
    *   `pagination` is read from the `X-Page`/`X-Per-Page`/`X-Total-Count`/`X-Total-Pages` headers.
    *   A window with no apprentice calls is a normal `200` with `summary.calls` of `0` and no examples.
-   * @throws Error if `since`/`until` is an invalid `Date`, on network failure or a non-JSON body. A
+   * @throws Error if `since`/`until` is an invalid `Date`, on network failure, a non-JSON body, or a body whose
+   *   `summary` is not an object or `examples` is not an array. A
    *   non-2xx response throws an {@link HttpError} whose `status` holds the HTTP status code: `401`
    *   for a missing or public key, `422` (`{ errors: { field: [messages] } }`) for an unknown
    *   `category` or `workloadId` or a bad window, `504` when the comparison timed out (shorten the
@@ -46,7 +52,16 @@ export class ApprenticeComparisonService extends BaseService {
       page: params.page,
       per: params.per
     });
-    const { body, headers } = await this.getJsonWithHeaders<ApprenticeComparisonBody>(url.toString(), 'Apprentice comparison');
-    return { ...body, pagination: this.paginationFromHeaders(headers, body.examples, params) };
+    const { body, headers } = await this.getJsonWithHeaders<Partial<ApprenticeComparisonBody>>(url.toString(), 'Apprentice comparison');
+    // The body is typed from the wire contract, not checked by it: a reply with `examples` missing or
+    // not an array would otherwise throw a bare TypeError from `items.length` in the pagination fallback.
+    const { summary, examples } = body;
+    if (!Array.isArray(examples)) {
+      throw new Error(`Apprentice comparison response was malformed: \`examples\` was not an array: ${this.excerpt(JSON.stringify(body))}`);
+    }
+    if (!isSummary(summary)) {
+      throw new Error(`Apprentice comparison response was malformed: \`summary\` was not an object: ${this.excerpt(JSON.stringify(body))}`);
+    }
+    return { ...body, summary, examples, pagination: this.paginationFromHeaders(headers, examples, params) };
   }
 }

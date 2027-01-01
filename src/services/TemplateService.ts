@@ -70,7 +70,7 @@ export class TemplateService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<LlmRequestTemplateSummary[]>(
+    const { body, headers } = await this.getJsonArrayWithHeaders<LlmRequestTemplateSummary>(
       url.toString(),
       'Template'
     );

@@ -58,7 +58,7 @@ export class LlmReferenceService extends BaseService {
       per: params.per
     });
 
-    const { body, headers } = await this.getJsonWithHeaders<LlmReferencedFile[]>(url.toString(), 'Referenced file');
+    const { body, headers } = await this.getJsonArrayWithHeaders<LlmReferencedFile>(url.toString(), 'Referenced file');
     return { files: body, pagination: this.paginationFromHeaders(headers, body, params) };
   }
 
@@ -103,7 +103,7 @@ export class LlmReferenceService extends BaseService {
       url.searchParams.set('per', String(params.per));
     }
 
-    const { body, headers } = await this.getJsonWithHeaders<LlmReferenceSession[]>(
+    const { body, headers } = await this.getJsonArrayWithHeaders<LlmReferenceSession>(
       url.toString(),
       'Referenced file session'
     );

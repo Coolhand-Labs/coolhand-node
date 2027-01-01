@@ -51,11 +51,8 @@ export class ModelCatalogService extends BaseService {
       include_deprecated: params.includeDeprecated
     });
 
-    const body = await this.getJson<unknown>(url.toString(), 'Model catalog');
-    if (!Array.isArray(body)) {
-      throw new Error('Model catalog response was not a JSON array');
-    }
-    return body as ModelCatalogEntry[];
+    const { body } = await this.getJsonArrayWithHeaders<ModelCatalogEntry>(url.toString(), 'Model catalog');
+    return body;
   }
 
   /**
