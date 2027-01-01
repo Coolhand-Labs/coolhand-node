@@ -13,6 +13,26 @@ import { readCappedResponseText, teeResponseForCapture } from '../src/utils/capp
 const bytes = (n: number, fill = 0x61) => Buffer.alloc(n, fill);
 
 describe('CaptureBudget', () => {
+  it('keeps its counters out of own properties, so Jest soft-deleting globals cannot make writes recurse', () => {
+    // The budget lives on globalThis. Jest replaces the own properties of objects left there with
+    // accessors whose setter calls Reflect.set on itself, so a `this.used += n` property write would
+    // recurse forever on Node 18/20 once a later test file reused the shared budget.
+    const budget = new CaptureBudget(10);
+    expect(Object.getOwnPropertyNames(budget)).toEqual([]);
+    expect(Object.getOwnPropertySymbols(budget)).toEqual([]);
+
+    // Simulate the soft delete: every own property becomes a self-referencing accessor.
+    for (const key of Reflect.ownKeys(budget)) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(budget, key);
+      if (!descriptor?.configurable) { continue; }
+      Reflect.defineProperty(budget, key, { configurable: true, get: () => descriptor.value, set: (value) => Reflect.set(budget, key, value) });
+    }
+
+    expect(budget.reserve(4)).toBe(4);
+    budget.release(1);
+    expect(budget.usedBytes).toBe(3);
+  });
+
   it('grants what is left, never more, and takes released bytes back', () => {
     const budget = new CaptureBudget(10);
     expect(budget.reserve(6)).toBe(6);

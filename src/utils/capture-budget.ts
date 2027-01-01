@@ -10,33 +10,40 @@ export const MAX_GLOBAL_CAPTURE_BYTES = 256 * 1024 * 1024;
  * never blocks, delays or fails the host's own request or response.
  */
 export class CaptureBudget {
-  private used = 0;
+  // ES private fields, not `private` properties: this object is shared on `globalThis`, and Jest
+  // "soft-deletes" the properties of objects left on the global between test files, after which any
+  // write to one of them (`this.used += n`) recurses forever. A private field is not a property, so
+  // it is immune, and a host that freezes or instruments globals cannot corrupt the pool either.
+  #used = 0;
+  #limit: number;
 
-  constructor(private limit: number) {}
+  constructor(limit: number) {
+    this.#limit = limit;
+  }
 
   /** Takes up to `bytes` from the pool and returns how many were granted (0 when it is exhausted). */
   reserve(bytes: number): number {
-    const granted = Math.max(0, Math.min(bytes, this.limit - this.used));
-    this.used += granted;
+    const granted = Math.max(0, Math.min(bytes, this.#limit - this.#used));
+    this.#used += granted;
     return granted;
   }
 
   release(bytes: number): void {
-    this.used = Math.max(0, this.used - bytes);
+    this.#used = Math.max(0, this.#used - bytes);
   }
 
   /** Bytes currently reserved. */
   get usedBytes(): number {
-    return this.used;
+    return this.#used;
   }
 
   get limitBytes(): number {
-    return this.limit;
+    return this.#limit;
   }
 
   /** @internal Changes the ceiling; bytes already reserved stay reserved. Test-only hook, not a supported setting. */
   setLimit(limit: number): void {
-    this.limit = limit;
+    this.#limit = limit;
   }
 
   /**
