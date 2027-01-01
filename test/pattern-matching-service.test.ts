@@ -527,6 +527,41 @@ describe('PatternMatchingService', () => {
       expect(service.sanitizeURL('user:pass@host/v1')).toBe('host/v1');
     });
 
+    describe('sanitizeURL never leaks userinfo from a URL it cannot parse or that carries no host', () => {
+      it.each([
+        'http://user:hunter2@a.com:99999/x',
+        'http://user:hunter2@a.com:99999/x?key=s3cret#frag',
+        '//user:hunter2@a.com:99999/x?key=s3cret',
+        '  http://user:hunter2@a.com:99999/x?k=v',
+        'http://user:hunter2@a.com:99999/x\n?k=v',
+        'http://user:hu?nter2@a.com:99999/x',
+        'http://user:hu#nter2@a.com:99999/x',
+        'https://user:hu/nter2@a.com:99999/x',
+        'user:hunter2@a.com:99999/x?k=v',
+        'user:hu?nter2@a.com/x',
+        'user:hu#nter2@a.com/x',
+        'user:?hunter2@a.com/x',
+        'user:#hunter2@a.com/x',
+        'user:/hunter2@a.com/x',
+        'user:/hun/ter2@a.com/x'
+      ])('removes the password from %j', (input) => {
+        expect(service.sanitizeURL(input)).not.toMatch(/hunter2|hu\?nter2|hu#nter2|hu\/nter2|hun\/ter2/);
+      });
+
+      it('does not keep a scheme-lookalike username as if it were a scheme', () => {
+        expect(service.sanitizeURL('sk_live_abc:/pw@a.com/x')).not.toContain('pw');
+        expect(service.sanitizeURL('sk-live:?pw@a.com/x')).not.toContain('pw');
+      });
+
+      it('does not throw on a non-string input, and does not log null/undefined as literal text', () => {
+        expect(service.sanitizeURL(undefined as unknown as string)).toBe('');
+        expect(service.sanitizeURL(null as unknown as string)).toBe('');
+        expect(service.sanitizeURL(12345 as unknown as string)).toBe('12345');
+        // An object with no toString makes String() throw; that must not escape.
+        expect(service.sanitizeURL(Object.create(null) as unknown as string)).toBe('');
+      });
+    });
+
     it('strips userinfo credentials from URLs, with or without a query string', () => {
       expect(service.sanitizeURL('http://user:pass@localhost:11434/api/chat')).toBe('http://localhost:11434/api/chat');
       expect(service.sanitizeURL('https://user:pass@a.com/x?key=abc&q=1')).toBe('https://a.com/x?key=%5BREDACTED%5D&q=1');
