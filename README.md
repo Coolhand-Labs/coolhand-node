@@ -342,7 +342,7 @@ Fields that do not apply to an optimization are absent, not `null`. See
 
 ## Reading Workloads and Cost Metrics
 
-`searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid, and
+`searchWorkloads` lists your workloads, `getWorkload(id)` fetches one by its hashid or slug, and
 `includeMetrics` adds the dashboard's cost and performance numbers to workloads and templates, over
 a rolling `daysBack` window or an explicit `since`/`until` one. `searchLogs` returns a per-log `cost` and can filter and sort on it. All need
 your **private** API key:
